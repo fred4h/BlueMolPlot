@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Data Analysis and Graphs
+Comment={{comment}}
+Exec={{exec}} %F
+Icon={{icon}}
+Terminal=false
+Categories=Education;Science;DataVisualization;Math;
+Keywords=plot;graph;chart;data;statistics;fit;worksheet;origin;qtiplot;
+StartupWMClass={{exec}}
+{{#if mime_type}}
+MimeType={{mime_type}}
+{{/if}}

@@ -1,0 +1,17 @@
+{
+  "name": "blueplot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BluePlot: worksheets, scientific graphs, curve fitting and statistics",
+  "license": "MIT",
+  "author": "Frederico Henrique Do. C. R. Ferreira",
+  "scripts": {
+    "build": "python3 tools/build.py",
+    "test": "for t in tests/test_*.js; do node \"$t\" || exit 1; done",
+    "test:browser": "node tests/browser_test.js && node tests/browser_more.js && node tests/browser_tauri_bridge_test.js",
+    "desktop": "python3 tools/build.py && cd desktop && npx @tauri-apps/cli@2 build"
+  },
+  "devDependencies": {
+    "playwright": "^1.47.0"
+  }
+}

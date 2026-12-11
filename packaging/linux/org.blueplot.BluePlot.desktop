@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=BluePlot
+GenericName=Data Analysis and Graphs
+Comment=Worksheets, scientific graphs, curve fitting and statistics
+Exec=blueplot %F
+Icon=blueplot
+Terminal=false
+Categories=Education;Science;DataVisualization;Math;
+Keywords=plot;graph;chart;data;statistics;fit;worksheet;origin;qtiplot;
+MimeType=application/x-blueplot-project;text/csv;text/tab-separated-values;application/x-xvg;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;
+StartupWMClass=blueplot

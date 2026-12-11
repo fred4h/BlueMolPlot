@@ -1,0 +1,115 @@
+# Installing BluePlot
+
+BluePlot is a desktop program of its own on Linux (and, when those builds are switched on, Windows and macOS): a
+native window with BluePlot's name and icon, made with Tauri 2, and a built-in updater that works as BlueMolecule's
+does. All downloads are on the [Releases page](https://github.com/fred4h/BluePlot/releases):
+
+| Download | For |
+|---|---|
+| `BluePlot_VERSION_amd64.AppImage` | Any 64-bit Linux, Arch included: one file that runs without installing and updates itself |
+| `BluePlot_VERSION_amd64.deb` | Ubuntu, Kubuntu, Debian, Linux Mint and other Debian-based Linux |
+| `BluePlot_VERSION_x64-setup.exe`, `BluePlot_VERSION_universal.dmg` | Windows 10 and 11, macOS 10.15 or later, when those systems are built for a release |
+| `BluePlot.html` | Any computer with a modern browser: the whole program in one offline file |
+
+They all contain the same program. Everything runs on your computer and files are never uploaded.
+
+> [!NOTE]
+> The downloads are **not code-signed** (that needs paid certificates). Updates are checked against BluePlot's own
+> signing key either way ([Updates](#updates)).
+
+## Linux
+
+### The AppImage (any distribution, Arch included)
+
+```bash
+chmod +x BluePlot_0.1.0_amd64.AppImage
+./BluePlot_0.1.0_amd64.AppImage data.csv
+```
+
+It brings its own libraries and needs nothing installed. Gear Lever or AppImageLauncher add it to the applications
+menu. Keep it in a folder of your own (for example `~/Applications`): the built-in updater replaces this file with
+the new version, in place.
+
+If it does not start and mentions FUSE, install `fuse2` (`sudo pacman -S fuse2` on Arch) or run it once with
+`--appimage-extract-and-run`.
+
+### The .deb package (Ubuntu, Kubuntu, Debian…)
+
+```bash
+sudo apt install ./BluePlot_0.1.0_amd64.deb
+```
+
+This installs the `blueplot` command, a menu entry, the `.bplot` file type, and **Open with → BluePlot** for CSV,
+TSV, `.xvg`, Excel and OpenDocument files. It needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`), which apt installs with
+it. A `.deb` installation is updated by installing the new `.deb` (the update dialog offers to open the Releases
+page). Remove it with `sudo apt remove blue-plot` (the package name; the command is `blueplot`).
+
+### Build it yourself: the Arch package
+
+`packaging/arch/PKGBUILD` builds a native package from the source:
+
+```bash
+sudo pacman -S --needed git base-devel rust python webkit2gtk-4.1
+git clone https://github.com/fred4h/BluePlot.git
+cd BluePlot/packaging/arch
+makepkg -si
+```
+
+`makepkg -s` installs any missing build tools, compiles BluePlot (a few minutes the first time: Rust downloads and
+builds its libraries) and `-i` installs the package `blueplot`: the program (`/usr/bin/blueplot`), its menu entry,
+icons, the `.bplot` file type and the single page in `/usr/share/blueplot/BluePlot.html`. A package built this way
+has no update key, so it does not update itself: `git pull` and `makepkg -si` again (raise `pkgrel` in the PKGBUILD
+to rebuild the same version). Remove it with `sudo pacman -R blueplot`.
+
+### Build it yourself: any Linux, for your user only
+
+Install Rust, Python 3 and the WebKitGTK 4.1 development files (the commands for Arch, Debian/Ubuntu and Fedora are
+at the top of the script), then
+
+```bash
+tools/install-linux.sh              # into ~/.local (bin, menu entry, icons, file type)
+tools/install-linux.sh --uninstall
+```
+
+## Windows and macOS
+
+The release builds make an installer for Windows (`.exe`, for the current user, no administrator rights) and a
+`.dmg` for macOS when those systems are switched on for a release (see the developer guide). The installers are not
+code-signed: Windows SmartScreen asks once ("More info › Run anyway"); on macOS, right-click the app the first time
+and choose *Open* (macOS 15 and later: System Settings › Privacy & Security › *Open Anyway*).
+
+## Updates
+
+**Help › Check for updates…** (also in **Help › About BluePlot**) asks GitHub for the latest release. If there is a
+newer one, BluePlot shows its release notes and, when you agree, downloads it, checks its signature, installs it and
+restarts; unsaved work is asked about first. The signature is made with a key that only BluePlot's maintainer holds,
+so a damaged or altered download is never installed.
+
+Checking happens only when you ask. In the same dialog you can tick **Check for updates when BluePlot starts**; it is
+off until you do, and then a new version is announced a few seconds after start-up. BluePlot uses the network for
+nothing else.
+
+On Linux, the AppImage updates itself. A `.deb` installation is updated by installing the new `.deb`: the update
+dialog then offers to open the Releases page instead. Builds from the source (the Arch package,
+`tools/install-linux.sh`) and the test builds of the cloud workflows have no update key and say so.
+
+A new release's files appear about ten minutes after it is published. A check in those minutes says that the
+release is still being prepared, or that it has no update for your system yet: try again a little later.
+
+## Without installing
+
+Open `BluePlot.html` (from a release, or `dist/BluePlot.html` built by `python3 tools/build.py`) in a current Chrome,
+Edge or Firefox. It works offline. Projects and figures are saved as downloads (Chrome and Edge ask where to save
+them); there are no Open-with entries and no updater.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| The AppImage does not start (FUSE) | `sudo pacman -S fuse2` (Arch) or `sudo apt install libfuse2` (Ubuntu), or run it with `--appimage-extract-and-run`. |
+| The window stays blank (Linux, NVIDIA graphics) | BluePlot already sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when it finds NVIDIA's driver. With other drivers or under Wayland, try starting it with `WEBKIT_DISABLE_DMABUF_RENDERER=1` or `WEBKIT_DISABLE_COMPOSITING_MODE=1` in front of the command. |
+| The update check says GitHub could not be reached | Check the internet connection, and any proxy or firewall. |
+| The update check says the copy was built without the update key | It was built from the source or by a test workflow: download the AppImage from the Releases page to get updates. |
+| `makepkg` stops at `webkit2gtk-4.1` | `sudo pacman -Syu` first: the WebKitGTK package must match the system's other libraries. |
+| `cargo build` cannot download crates | It needs internet access the first time; behind a proxy set `HTTPS_PROXY`. |
+| Something goes wrong in the program | The desktop app writes its log to `~/.local/share/org.blueplot.BluePlot/logs/blueplot.log` (Linux). Please attach it to an issue on GitHub. |

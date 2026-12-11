@@ -1,0 +1,106 @@
+# BluePlot developer guide
+
+BluePlot is one web page in plain JavaScript (no framework, no build step beyond inlining) and a small Tauri 2 host
+in Rust. Every module is an IIFE that adds itself to the global `BP` object, so the same files run in the page, in the
+single-file build and in Node.js for the tests.
+
+## Modules (`src/`)
+
+| Module | `BP.` | What it does |
+|---|---|---|
+| `util.js` | `util` | Numbers (parsing with decimal commas, formatting), ids, colours |
+| `zip.js` | `zip` | Inflate and deflate, gzip, ZIP reading and writing (for `.xlsx`, `.ods`, projects) |
+| `imagex.js` | `imagex` | PNG, JPEG, WebP, TIFF and picture-PDF encoders (shared with BlueMolecule) |
+| `formula.js` | `formula` | The formula language: tokenizer, parser, compiler to closures (no `eval`), functions |
+| `data.js` | `data` | The project model: workbooks, sheets, columns, matrices, notes, folders; recalculation, sorting, filtering, reshaping; saving and reading projects |
+| `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML) |
+| `stats.js` | `stats` | Distributions, descriptive statistics, least squares (Householder QR), hypothesis tests, ANOVA, correlation |
+| `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt; the model library; bands; peak fitting |
+| `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
+| `draw.js` | `draw` | Painters for canvas, SVG, PDF and EPS (points, rich text, base-14 fonts), colour maps, palettes, symbols |
+| `graph.js` | `graph` | Graphs: model, themes, scales and ticks, layout, axes, legends, annotations, hit testing, export |
+| `plottypes.js` | `plottypes` | The 32 plot types: data resolution, ranges, drawing, colour scales; pie, polar, radar, ternary |
+| `plot3d.js` | `plot3d` | 3D layers: projection, box and grids, surfaces (painter's algorithm), scatter and lines |
+| `make.js` | `make` | From selected columns to plots (roles), multi-panel layouts, matrix and function plots |
+| `native-bridge.js` | `native` | The desktop app's commands (open, save, write, read, clipboard, log, updates) or the browser |
+| `ui.js` | `ui` | Elements, icons, dialogs and forms, menus, context menus, toasts |
+| `sheet-view.js` | `SheetView` | The worksheet grid (virtual rows and columns, editing, selection, clipboard) |
+| `graph-view.js` | `GraphView` | The graph window (zoom, tools, selection, dragging, 3D rotation) |
+| `props.js` | `props` | The properties panel |
+| `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs |
+| `examples.js` | `examples` | The example projects |
+| `app.js` | `app` | Project, windows and tabs, explorer, menus, shortcuts, undo, files, results log |
+
+Graph coordinates are in points (1/72 inch); a page is `width × height` millimetres. A plot refers to its columns by
+ids (`{book, sheet, col}`), so renaming or moving a column keeps the graph. Every change goes through
+`app.commit(label, fn)`, which keeps a snapshot for undo (at most 50 steps or 150 MB).
+
+Text from projects (names, titles, results) is always inserted as text, never as HTML. The results log stores
+structured blocks (tables, key–value rows, text), not markup.
+
+## Tests
+
+```bash
+for t in tests/test_*.js; do node "$t"; done   # formula, data, io, stats, fit, signal, graph
+node tests/browser_test.js                     # the interface in Chromium (Playwright); OUT=dir for screenshots
+node tests/browser_more.js                     # every menu action, dialog, plot type and export once; VERBOSE=1 to trace
+PAGE=file://$PWD/dist/BluePlot.html node tests/browser_test.js   # the same on the single-file build
+node tests/browser_tauri_bridge_test.js        # the desktop side of the page with a stand-in for Tauri: documents,
+                                               # dialogs, saving, the updater (every case) and the self-test script
+```
+
+The statistics, fitting and signal tests compare with values computed by SciPy and NumPy, written once by
+`tools/make_stats_reference.py` and `tools/make_signal_reference.py` into `tests/fixtures/`. `tools/make_fixtures.py`
+writes the import fixtures (the Excel and OpenDocument files need openpyxl and LibreOffice). The graph test draws
+every plot type to SVG, PDF and EPS; with `OUT=dir` it writes them for looking at.
+
+## The desktop app
+
+`desktop/src-tauri` is a Tauri 2 program (see [desktop/README.md](../desktop/README.md)). The page talks to it
+through `src/native-bridge.js` with Tauri commands; documents are passed as opaque ids, never as paths, and only
+files the user opened or saved can be read or written.
+
+## Versions and releases
+
+The version is written in `src/app.js`, `tools/build.py`, `package.json`, `packaging/arch/PKGBUILD`,
+`desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/Cargo.lock` (the `blueplot` entry) and
+`desktop/src-tauri/tauri.conf.json`; `tools/build.py` stops if they differ, and the release workflow refuses a tag that
+differs.
+
+1. Raise the version in these files and add a section to `CHANGELOG.md`; merge to `main`.
+2. Publish a GitHub release with the tag `vX.Y.Z`. Its notes are what the update dialog shows.
+3. `.github/workflows/release.yml` builds the app (Linux by default; set the repository variable `RELEASE_SYSTEMS`
+   to `linux,windows,macos` for all three), signs the update packages and attaches the AppImage, the `.deb`, the
+   update files (`latest.json`, which the updater reads, and the `.sig` signatures) and `BluePlot.html`.
+4. If a release build fails, fix the workflow on `main` and build the release again without a new tag:
+   `gh workflow run release.yml --repo fred4h/BluePlot -f tag=vX.Y.Z` (it uses the workflow of `main` with the code
+   of the tag, and attaches to the existing release).
+
+The repository must be **public**: installed copies read `latest.json` from
+`https://github.com/fred4h/BluePlot/releases/latest/download/latest.json` without signing in.
+
+**The update key** is BluePlot's own, made once by the maintainer on their own computer:
+
+```bash
+npx @tauri-apps/cli@2 signer generate -w ~/.tauri/blueplot.key
+```
+
+- `~/.tauri/blueplot.key.pub` goes into the repository as `desktop/updater-key.pub`.
+- The private key `~/.tauri/blueplot.key` and its password go into the repository's **Settings → Secrets and
+  variables → Actions** as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The private key never
+  goes into the repository. Keep a copy of it and its password somewhere safe outside the computer (a password
+  manager): GitHub never shows a secret again, and without the key installed copies can no longer be updated.
+
+The updater is BlueMolecule's (the same host commands, the same `latest.json` from GitHub releases, the same signature
+check). Installed copies trust only the key they were built with, so the key must not change after the first
+release. If the secret and `desktop/updater-key.pub` do not belong together, the release build stops when it checks
+the new signatures; without `desktop/updater-key.pub` the release workflow refuses to start. Builds without the key
+(pushes, the Arch package, `tools/install-linux.sh`) work normally but do not offer updates.
+
+## CI
+
+| Workflow | When | What |
+|---|---|---|
+| `tests.yml` | every push and pull request | unit tests, the single-file build, the browser tests (screenshots as an artifact), the desktop-bridge test |
+| `desktop.yml` | pushes that touch the app; "Run workflow" | builds the desktop app (Linux: AppImage and `.deb`; Windows or macOS on request), runs its self-test, keeps the packages as artifacts (they have no update key) |
+| `release.yml` | a published release | signed release builds, `latest.json` and `BluePlot.html` attached to the release |

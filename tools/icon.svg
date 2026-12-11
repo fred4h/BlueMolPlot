@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#173a73"/>
+      <stop offset="1" stop-color="#081427"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.32" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#3b6fd1" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3b6fd1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="curve" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7fb0ff"/>
+      <stop offset="1" stop-color="#4f8cff"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d8fe8" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#2e66d8" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="dot" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.4" stop-color="#cfe0ff"/>
+      <stop offset="1" stop-color="#7fa6e6"/>
+    </radialGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#bg)"/>
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#glow)"/>
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="none" stroke="#3d5f9c" stroke-width="10" opacity="0.6"/>
+  <!-- bars behind the curve -->
+  <g fill="url(#bar)">
+    <rect x="292" y="560" width="84" height="232" rx="14"/>
+    <rect x="404" y="430" width="84" height="362" rx="14"/>
+    <rect x="516" y="500" width="84" height="292" rx="14"/>
+    <rect x="628" y="380" width="84" height="412" rx="14"/>
+    <rect x="740" y="610" width="84" height="182" rx="14"/>
+  </g>
+  <!-- axes -->
+  <path d="M232 196 V792 H860" fill="none" stroke="#e4eeff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the fitted curve -->
+  <path d="M262 700 C 360 690, 420 330, 520 318 S 660 560, 720 520 S 800 300, 850 270" fill="none" stroke="url(#curve)" stroke-width="40" stroke-linecap="round"/>
+  <!-- data points -->
+  <g fill="url(#dot)" stroke="#0b1b3a" stroke-width="10">
+    <circle cx="330" cy="610" r="40"/>
+    <circle cx="460" cy="360" r="40"/>
+    <circle cx="600" cy="420" r="40"/>
+    <circle cx="730" cy="505" r="40"/>
+    <circle cx="830" cy="290" r="40"/>
+  </g>
+</svg>

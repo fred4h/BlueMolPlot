@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-blueplot-project">
+    <comment>BluePlot project</comment>
+    <glob pattern="*.bplot"/>
+    <sub-class-of type="application/gzip"/>
+  </mime-type>
+  <mime-type type="application/x-xvg">
+    <comment>GROMACS XVG data</comment>
+    <glob pattern="*.xvg"/>
+    <sub-class-of type="text/plain"/>
+  </mime-type>
+</mime-info>

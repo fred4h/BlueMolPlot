@@ -1,0 +1,74 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BluePlot",
+  "mainBinaryName": "blueplot",
+  "version": "0.1.0",
+  "identifier": "org.blueplot.BluePlot",
+  "build": {
+    "frontendDist": "../www"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "nsis", "app", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "Frederico Henrique Do. C. R. Ferreira",
+    "copyright": "Copyright (c) 2026 Frederico Henrique Do. C. R. Ferreira. MIT License.",
+    "category": "Education",
+    "shortDescription": "Worksheets, scientific graphs, curve fitting and statistics",
+    "longDescription": "BluePlot keeps data in worksheets and matrices, makes publication graphs (2D, statistics, contour and 3D plots) and analyses data: curve fitting, peaks, signal processing and statistical tests. A vibe-coded project: its code was written by an AI assistant (Claude, by Anthropic) from its author's instructions.",
+    "license": "MIT",
+    "createUpdaterArtifacts": false,
+    "fileAssociations": [
+      { "ext": ["bplot"], "name": "BluePlot project", "mimeType": "application/x-blueplot-project", "role": "Editor", "rank": "Owner" },
+      { "ext": ["csv"], "name": "CSV table", "mimeType": "text/csv", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["tsv"], "name": "Tab-separated table", "mimeType": "text/tab-separated-values", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["xvg"], "name": "GROMACS XVG data", "mimeType": "application/x-xvg", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["xlsx"], "name": "Excel workbook", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["ods"], "name": "OpenDocument spreadsheet", "mimeType": "application/vnd.oasis.opendocument.spreadsheet", "role": "Viewer", "rank": "Alternate" }
+    ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/org.blueplot.BluePlot.xml": "linux/org.blueplot.BluePlot.xml"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh",
+        "desktopTemplate": "linux/blueplot.desktop"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/fred4h/BluePlot/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

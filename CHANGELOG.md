@@ -1,0 +1,22 @@
+# Changes
+
+## 0.1.0 — 2026-12-10
+
+The first version.
+
+- Projects with folders of workbooks, matrices, graphs and notes; undo and redo; crash recovery.
+- Worksheets with column roles, long names, units, comments, kept formulas, copy and paste, data tools; matrices
+  from formulas or from scattered X, Y, Z points (local plane fits or inverse-distance weighting).
+- Import of text tables, Excel, OpenDocument, JSON, GROMACS xvg, Amber mdout, NAMD and cpptraj files; export to
+  CSV, TSV, Excel, JSON, LaTeX and HTML.
+- 32 plot types (plus stacked and multi-panel variants) including statistics plots, contour, 3D surfaces, polar,
+  radar and ternary; several layers and panels; themes and journal page sizes; figures in SVG, PDF, EPS, PNG, TIFF,
+  JPEG and WebP.
+- Curve fitting (linear, polynomial, multiple, nonlinear with 25 functions or your own formula), peaks, smoothing,
+  FFT and filters, baselines, calculus, interpolation; descriptive statistics, normality tests, t-tests, ANOVA,
+  nonparametric tests, correlation, chi-square, outliers.
+- Desktop app for Linux: the AppImage (any distribution) and a `.deb`, from the release builds, plus an Arch
+  PKGBUILD to build from source; Windows and macOS builds can be switched on in the release workflow.
+- The built-in updater of BlueMolecule: Help › Check for updates asks GitHub for the latest release, shows its notes,
+  checks the signature, installs and restarts (asking about unsaved work first); the AppImage updates itself; an
+  opt-in check at start-up.

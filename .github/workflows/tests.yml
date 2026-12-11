@@ -1,0 +1,44 @@
+# BluePlot tests: the computing modules in Node.js (statistics, fits and signal processing checked against SciPy and
+# NumPy references), then the whole interface in Chromium (typing, plotting, fitting, statistics, exports, saving, and
+# every menu action and dialog once) for the page and for the single built file, and the desktop app's side of the
+# page with a stand-in for Tauri (documents, dialogs, saving, the updater, the self-test script).
+name: Tests
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: for t in tests/test_*.js; do node "$t" || exit 1; done
+      - name: The single-file page
+        run: python3 tools/build.py
+      - name: Browser
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+          node tests/browser_test.js
+          node tests/browser_more.js
+          PAGE="file://$PWD/dist/BluePlot.html" OUT=/tmp/bpui-dist node tests/browser_test.js
+          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_more.js
+          node tests/browser_tauri_bridge_test.js
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: /tmp/bpui/*.png
+          if-no-files-found: ignore

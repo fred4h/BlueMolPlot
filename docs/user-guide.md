@@ -1,0 +1,205 @@
+# BluePlot user guide
+
+BluePlot keeps your data, graphs and results together in a **project**. The window has five parts:
+
+| Part | What it is |
+|---|---|
+| **Project** (left) | The folders and windows of the project: workbooks ▦, graphs ⟋, matrices and notes. Click to open, double-click to rename, right-click for more, drag a window onto a folder to move it. |
+| **Tabs** (top) | The open windows. Closing a tab only hides the window; it stays in the project. |
+| **The window** (middle) | A worksheet, a graph, a matrix or notes. |
+| **Properties** (right) | The settings of what is selected: a column; a graph's page, layer, axes, plots and texts. Every change can be undone. The button at the top right hides the panel. |
+| **Results** (bottom) | The reports of fits, tests and other analyses, saved with the project. *Copy* puts them on the clipboard as text. |
+
+The status bar shows what happened last, the statistics of the selected cells (N, mean, SD, sum, minimum, maximum)
+and the values under the mouse in a graph.
+
+## Projects and files
+
+- **File › Open** (Ctrl+O) opens a project (`.bplot`) or imports data files; you can also drop files on the window.
+  In the desktop app, double-clicking a `.bplot` file opens it in BluePlot.
+- **File › Save project** (Ctrl+S) writes one `.bplot` file (compressed JSON) with all data, graphs and results.
+  *Save project as* asks for a new name.
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change: data, graph settings, moving a legend.
+- If BluePlot closes with unsaved changes, it offers to restore them the next time it starts.
+
+### Importing data
+
+BluePlot reads the type of a file from its content and name:
+
+| Format | What is read |
+|---|---|
+| CSV, TSV, TXT, DAT… | The delimiter (comma, tab, semicolon, bar, spaces) and a decimal comma are found automatically. Text lines above the numbers become the long names, units (a line like `s, mV`) and comments; `Name (unit)` is split. Lines starting with `#`, `%`, `!`, `;` or `@` are comments (cpptraj's `#Frame` line gives the names). |
+| Excel `.xlsx`, OpenDocument `.ods` | Every sheet, with dates and text cells. |
+| GROMACS `.xvg` | The legends, axis titles with units and every data set (`&`). |
+| Amber `mdout`, NAMD logs | The energy table of every step. |
+| JSON | An array of rows, of arrays, or an object of columns. |
+
+**File › Import with options** (Ctrl+I) lets you choose the format, delimiter, decimal separator, number of header
+lines and lines to skip. Gzip-compressed files (`.gz`) are read directly. Each file becomes a new workbook.
+
+## Worksheets
+
+A column has a **short name** (A, B, C… used in formulas), a **long name**, **units** and **comments** (the rows
+above the data), a **role** shown after the name — `(X)`, `(Y)`, `(Z)`, `(xErr)`, `(yErr)`, `(L)` for labels — and a
+type: numbers, text or dates.
+
+- Click a cell and type; Enter goes down, Tab right. Double-click (or F2) edits the cell.
+- Click a column name to select the column; Ctrl+click adds columns, Shift+click selects a range. Click a row number
+  to select rows; the corner selects everything.
+- Double-click a column name for its properties; double-click the Long Name, Units or Comments cell to edit it.
+- **Ctrl+C / Ctrl+V** copy and paste tables with Excel or LibreOffice. A pasted table whose first line is text
+  above numbers gives the long names.
+- Right-click a column name: set the role, set values, sort, plot, statistics, insert or delete columns.
+- The **Previews** row draws each column as a small line, which helps find odd data quickly.
+- Sheets are the tabs below the grid: **+** adds one, double-click renames, right-click duplicates, moves or deletes.
+
+**Roles decide what is plotted against what.** A Y column is plotted against the nearest X column to its left;
+a `yErr` column right after it gives its error bars. This is how Origin and QtiPlot work.
+
+### Formulas
+
+*Set values* (the ƒx button, or double-click the F(x) row) computes a column from a formula, for example:
+
+```
+A^2 + 1                       sin(A) * exp(-A/10)
+(B - mean(B)) / sd(B)         if(A > 0, ln(A), nan)
+col("Absorbance") * 1000      B - B[i-1]          (the difference from the row above)
+i                             rand(), randn()     (row numbers, random numbers)
+```
+
+With *Keep the formula*, the column is recalculated whenever the columns it uses change (its values are shown in
+italics). Help › Formulas lists every function: `sin cos tan exp ln log sqrt abs round(x, d) min max mean sum sd var
+median count if()…` and the constants `pi` and `e`.
+
+### Data tools (menu Data)
+
+Fill with a series or random numbers, set the role of columns, normalise, sort by one or two columns, filter rows
+with a condition (`B > 0 and A < 100`), transpose, stack columns into one, unstack by a group column, turn X, Y, Z
+columns into a matrix and back.
+
+## Graphs
+
+Select columns and choose a plot from the **Plot** menu, the plot buttons of the toolbar, or the *Plot* button of the
+worksheet. Plot › *Plot gallery* shows every kind with a picture.
+
+| To make | Select |
+|---|---|
+| Lines, scatter, columns, areas… | An X column and one or more Y columns (with `yErr` columns for error bars) |
+| Box, violin, mean ± SD | One column per group — or one value column and one text column with the group names |
+| Histogram, density, ECDF, Q–Q | The columns to describe |
+| Bubble, colour-mapped scatter | X, then pairs of Y columns: the values and the sizes or colours |
+| Heat map, contour, 3D surface | A matrix, or X, Y and Z columns (scattered points are gridded) |
+| Pie | A column of values (and a text column of names) |
+| Ternary | Three columns: the three components |
+| Several panels | Plot › Several panels: stacked (shared X), a grid, double Y axis, or an inset |
+
+### Working on a graph
+
+The tools above the graph (and their keys, when the graph is active):
+
+| Tool | Key | What it does |
+|---|---|---|
+| Select | V | Click to select a plot, axis, legend or text; drag the legend or a text to move it. Double-click opens its settings. |
+| Zoom | Z | Drag a rectangle on a layer to zoom into it. **Rescale** (Ctrl+R) shows all the data again. |
+| Pan | H | Drag to move the axes. On a 3D graph, drag to turn it. |
+| Data reader | R | Shows the values of the nearest point; Shift+click writes them on the graph. |
+| Text, arrow, line, rectangle, ellipse | T, A, L | Click (text) or drag (shapes) on the graph. |
+
+The mouse wheel zooms the page; Shift + wheel (or Alt + wheel) zooms the axes under the mouse; the middle button
+moves the page. Delete removes the selected text, arrow or plot. Right-click anything for its menu.
+
+**Properties** of a graph:
+
+- **Page**: name, title, size (journal presets: single column 85 mm, 1.5 and double columns), theme, colours, font,
+  font size, line widths, background (transparent with *Automatic*).
+- **Layer**: legend (position, columns, frame), bars side by side, stacked or to 100 %, waterfall offsets, frame,
+  plot-area colour, colour scale, 3D view angles and perspective, the position of the frame.
+- **Axes**: title, automatic or fixed range, scale (linear, log, ln, log₂, 1/x, √x, probability), tick step and minor
+  ticks, number format, grids, reversing.
+- **Plots**: order, visibility, data columns (*Data…*), and the style: colour, line, symbol, fill, opacity, error-bar
+  caps, value labels, and what belongs to the plot type (bins of a histogram, whiskers of a box, colour map and levels
+  of a contour, mesh of a surface…).
+- **Annotations**: the texts, arrows, lines and shapes; reference lines (horizontal or vertical) are added here.
+
+Text in titles, labels and legends can use superscripts `x^{2}`, subscripts `H_{2}O`, Greek letters `\alpha`,
+`\beta`, `\Delta`, `\mu`, symbols `\circ` (°), `\pm`, `\times`, `\AA` (Å), and `\bf{bold}`, `\it{italic}`.
+
+### Figures for papers and slides
+
+**File › Export graph** (Ctrl+E): SVG, PDF and EPS keep lines and text as vectors (sharp at any size); PNG, TIFF,
+JPEG and WebP are pictures at the resolution you choose (300 dpi for print, 600–1200 dpi for line art). Set the page
+size first (Properties › Page) — e.g. *Journal, single column* — so that the font sizes are the printed ones. The
+*Journal* theme gives 8-pt text and ticks inside the frame.
+
+## Analysis
+
+Analyses work on the **selected plot** of the active graph (click it first) or on the **selected columns** of a
+worksheet. Their dialogs show a preview; results go to the Results log, new columns go next to the data, and curves
+are added to the graph.
+
+### Curve fitting (Analysis › …fit)
+
+1. Choose the data and, if needed, an X range.
+2. Choose the model: a straight line (optionally through the origin), a polynomial, a built-in function, or your own
+   formula with any parameter names (`a*exp(-x/b) + c`).
+3. For nonlinear fits, check the start values in the preview (the red curve); *Guess* estimates them from the data.
+   Tick *Fixed* to hold a parameter, or give bounds.
+4. Weighting: *Instrumental* uses the Y error column (1/σ²), *Statistical* uses 1/y (counts).
+5. Choose the output: the fitted curve, 95 % confidence and prediction bands, fitted values and residuals in the
+   sheet, a residual plot.
+
+The report gives each parameter with its standard error, t, p and 95 % confidence interval, and the number of
+points, degrees of freedom, residual sum of squares, reduced χ², R², adjusted R², AICc and BIC. Standard errors are
+scaled by the reduced χ², as in Origin and SciPy.
+
+### Peaks, baselines and signals
+
+- **Find peaks**: minimum prominence (how much a peak rises above its surroundings), distance and width; the table
+  gives positions, heights, prominences, FWHM and areas. *Fit the peaks* fits Gaussians, Lorentzians or pseudo-Voigt
+  profiles to all of them at once, on a constant or straight baseline.
+- **Baseline**: asymmetric least squares (automatic; λ sets the stiffness), an iterative polynomial under the data,
+  or straight lines/splines through X positions you give. Writes the baseline and the corrected data.
+- **Smoothing**, **FFT**, **FFT filter**, **Interpolate**, **Derivative**, **Integrate**: see the dialogs; the FFT
+  needs evenly spaced X values (resample with *Interpolate* first if they are not).
+
+## Statistics (menu Statistics)
+
+Select the columns first (Ctrl+A for all).
+
+| Item | What it does |
+|---|---|
+| Descriptive statistics | N, mean, SD, SE, 95 % CI of the mean, quartiles, median, range, IQR, skewness, kurtosis, CV, geometric mean, MAD |
+| Statistics on rows | Mean, SD, SE, N… across the selected columns, row by row (new columns; SD and SE become error columns) |
+| Frequency counts | A frequency table in a new sheet |
+| Normality tests | Shapiro–Wilk, Lilliefors, Anderson–Darling and D'Agostino–Pearson for each column |
+| Fit a distribution | Normal, lognormal, exponential, Weibull, gamma, Laplace, Cauchy, ranked by AIC |
+| t-tests | One sample, two samples (Student or Welch, with an F-test of the variances) or paired; two- or one-sided |
+| ANOVA | One-way (one column per group, or values plus a group column) with Tukey and Bonferroni comparisons, Levene/Brown–Forsythe and Welch's ANOVA; two-way with interaction (type III sums of squares) |
+| Nonparametric tests | Mann–Whitney U, Wilcoxon signed-rank (paired or against a median), sign test, Kruskal–Wallis, Friedman |
+| Correlation | Matrices of Pearson r, Spearman ρ and Kendall τ with p values |
+| Chi-square | Independence (a table of counts in the selected columns) or goodness of fit (one column) |
+| Grubbs' test | Whether the most extreme value is an outlier |
+
+Exact p values are used for small samples without ties (Mann–Whitney, Wilcoxon, Kendall); otherwise the normal
+approximation with tie corrections.
+
+## Matrices
+
+A matrix is a grid of Z values over evenly spaced X and Y. *Size and values* sets the size, the X and Y ranges and a
+formula of x and y; *To XYZ columns* turns it into three columns. Plot it as a heat map, a contour or a 3D surface.
+X, Y, Z columns become a matrix with Data › *XYZ columns to a matrix*. A complete regular grid is kept as it is;
+for scattered points each node gets its value from the nearest points, either by a local plane fit (the default:
+smooth, keeps slopes and reproduces a plane exactly) or by inverse-distance weighting (Shepard: never goes beyond the
+data, but makes flat spots around each point).
+
+## Keyboard
+
+F1 shows the full list. The most used: Ctrl+N new worksheet, Ctrl+O open, Ctrl+S save, Ctrl+Z / Ctrl+Y undo and
+redo, Ctrl+E export, Ctrl+R rescale, Ctrl+W close the tab, Ctrl+Tab next tab; in worksheets the arrows, Enter, Tab,
+Delete, Ctrl+C, Ctrl+V, Ctrl+D (fill down) and Ctrl+A; in graphs V, Z, H, R, T, A, L and Delete.
+
+## Updates (the desktop app)
+
+Help › Check for updates… asks GitHub whether a newer BluePlot has been released. If so, it shows what is new and,
+when you agree, installs it and restarts (it asks first about unsaved changes). Tick *Check for updates when BluePlot
+starts* in that dialog to be told about new versions at start-up. Details: [installation guide](installation.md#updates).

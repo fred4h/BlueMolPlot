@@ -80,7 +80,8 @@
   function closeTab(id) { if (ws.isOpen(id)) ws.hide(id); }
   app.closeTab = closeTab;
   app.hideWindow = closeTab;
-  const describe = w => ({ icon: KIND_ICON[w.kind], name: w.name, sub: w.title || '', tip: KIND_NAME[w.kind] + ' ' + w.name + (w.title ? ' — ' + w.title : '') });
+  const subtitle = w => w.label || w.title || '';
+  const describe = w => ({ icon: KIND_ICON[w.kind], name: w.name, sub: subtitle(w), tip: KIND_NAME[w.kind] + ' ' + w.name + (subtitle(w) ? ' — ' + subtitle(w) : '') });
   function makeWorkspace() {
     ws = BP.Workspace($('view'), {
       win, view: viewOf, describe,
@@ -226,7 +227,7 @@
       const box = h('div.kids' + (open ? '' : '.closed'));
       for (const k of kids) box.appendChild(folderNode(k));
       for (const w of wins) {
-        const n = h('div.node.k-' + w.kind + (w.id === app.active ? '.active' : '') + (ws.isOpen(w.id) ? '' : '.hid'), { draggable: true, title: KIND_NAME[w.kind] + (w.title ? ': ' + w.title : '') + (ws.isOpen(w.id) ? '' : ' (hidden: click to open)') }, h('span.tw'), icon(KIND_ICON[w.kind]), h('span.nm', w.name, w.title ? h('small', w.title) : null));
+        const n = h('div.node.k-' + w.kind + (w.id === app.active ? '.active' : '') + (ws.isOpen(w.id) ? '' : '.hid'), { draggable: true, title: KIND_NAME[w.kind] + (subtitle(w) ? ': ' + subtitle(w) : '') + (ws.isOpen(w.id) ? '' : ' (hidden: click to open)') }, h('span.tw'), icon(KIND_ICON[w.kind]), h('span.nm', w.name, subtitle(w) ? h('small', subtitle(w)) : null));
         n.addEventListener('click', () => app.showWindow(w.id));
         n.addEventListener('dblclick', () => renameWindow(w));
         n.addEventListener('contextmenu', e => { e.preventDefault(); BP.ui.contextMenu(e.clientX, e.clientY, windowItems(w)); });
@@ -491,9 +492,40 @@
         catch (e) { toast(rd.name + ': ' + e.message, 'error'); }
         continue;
       }
+      const other = foreignProject(rd.name, rd.bytes);
+      if (other) {
+        if (!(await confirmDiscard())) return;
+        try {
+          const p = other.read();
+          setProject(p, null);
+          app.dirty = true; updateTitle();
+          reportImport(rd.name, p);
+        } catch (e) { report(e); toast(rd.name + ': ' + (e.message || String(e)), 'error'); }
+        continue;
+      }
       importBytes(rd.name, rd.bytes, opts);
     }
   };
+  /** Projects of other programs that open as a whole project: QtiPlot (.qti, .qti.gz) and Origin (.opj, .opju). */
+  function foreignProject(name, bytes) {
+    const unz = () => (BP.zip.isGzip(bytes) ? BP.zip.gunzip(bytes) : bytes);
+    if (/\.qti(\.gz)?$/i.test(name) || (BP.qtiplot && BP.qtiplot.isQti(new TextDecoder().decode(unz().subarray(0, 80))))) return { kind: 'QtiPlot', read: () => BP.qtiplot.parse(new TextDecoder('utf-8').decode(unz()), name) };
+    if (BP.origin && (/\.opju?$/i.test(name) || BP.origin.isOrigin(bytes))) return { kind: 'Origin', read: () => BP.origin.parse(bytes, name) };
+    return null;
+  }
+  /** What came over from another program, and what did not: in the results, so that it can be read again. */
+  function reportImport(name, p) {
+    const info = p.importInfo || {};
+    const count = k => p.windows.filter(w => w.kind === k).length;
+    const parts = [['book', 'worksheet'], ['matrix', 'matrix'], ['graph', 'graph'], ['note', 'note']].map(([k, n]) => [count(k), n]).filter(x => x[0]).map(([c, n]) => c + ' ' + n + (c > 1 ? (n === 'matrix' ? 'es' : 's') : ''));
+    const rows = [['Project', name], ['Made with', info.version || info.from || '?'], ['Opened', parts.join(', ') || 'nothing']];
+    if (p.folders.length > 1) rows.push(['Folders', String(p.folders.length - 1)]);
+    const blocks = [{ t: 'table', head: ['', ''], rows }];
+    if (info.warnings && info.warnings.length) blocks.push({ t: 'text', text: info.warnings.join('\n') });
+    blocks.push({ t: 'text', text: 'Saving keeps a BluePlot project (.bplot); the ' + (info.from || 'original') + ' file is not changed.' });
+    app.log('Opened ' + name + ' (' + (info.from || 'another program') + ')', blocks);
+    toast('Opened ' + name + ' from ' + (info.from || 'another program') + (info.warnings && info.warnings.length ? ' (see the results for what was left out)' : ''), info.warnings && info.warnings.length ? undefined : 'ok', 7000);
+  }
   function importBytes(name, bytes, opts) {
     let res;
     try { res = BP.io.importBytes(name, bytes, opts); }
@@ -911,7 +943,7 @@
         { label: 'Next window', kbd: 'Ctrl+Tab', act: () => ws.next(1), disabled: () => ws.order.length < 2 },
         { label: 'Hide the active window', kbd: 'Ctrl+W', act: () => closeTab(app.active), disabled: () => !app.active },
         ws.order.length ? { sep: true } : null
-      ].concat(ws.order.slice().sort((a, b) => (win(a).name > win(b).name ? 1 : -1)).map(id => { const w = win(id); return { label: w.name + (w.title ? ' — ' + w.title : '') + (ws.stateOf(id) === 'min' ? ' (minimized)' : ''), icon: KIND_ICON[w.kind], checked: () => app.active === id, act: () => app.showWindow(id) }; })).filter(Boolean) },
+      ].concat(ws.order.slice().sort((a, b) => (win(a).name > win(b).name ? 1 : -1)).map(id => { const w = win(id); return { label: w.name + (subtitle(w) ? ' — ' + subtitle(w) : '') + (ws.stateOf(id) === 'min' ? ' (minimized)' : ''), icon: KIND_ICON[w.kind], checked: () => app.active === id, act: () => app.showWindow(id) }; })).filter(Boolean) },
       { label: 'Help', items: () => [
         { label: 'Keyboard and mouse', kbd: 'F1', act: shortcuts },
         { label: 'Formulas', act: app.formulaHelp },

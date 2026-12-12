@@ -164,7 +164,7 @@
       const top = self.order[self.order.length - 1];
       if (active === id && top === id) { if (how !== 'body') cb.activated(id, how, true); return; }
       const prev = active, g = g$(id);
-      if (prev && prev !== id) {
+      if (prev && prev !== id && how !== 'load') {
         const pg = g$(prev);
         if (pg && pg.state === 'max' && g && g.state !== 'min') { pg.state = 'normal'; g.state = 'max'; place(prev); place(id); if (self.isVisible(id)) cb.shown(id); }
       }

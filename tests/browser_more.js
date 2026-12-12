@@ -138,7 +138,7 @@ const check = (name, ok, detail) => { if (process.env.VERBOSE) console.log(((Dat
   await ev(() => { const g = BP.app.project.windows.find(w => w.kind === 'graph'); BP.app.showWindow(g.id); });
   await page.waitForTimeout(200);
   const spots = await ev(() => { const v = BP.app.activeView(), i = v.info(), L = i.layers[0]; return { pt: L.plots[0].points[3], frame: L.frame, ax: (L.axisRegions || [])[0] }; });
-  const box = await page.locator('.gcanvas').boundingBox();
+  const box = await page.locator('.mdiwin.active .gcanvas').boundingBox();
   const toScreen = await ev(() => { const v = BP.app.activeView(); return null; });
   void toScreen;
   // context menu at the centre of the canvas (a frame or a plot)

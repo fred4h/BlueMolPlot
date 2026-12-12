@@ -37,7 +37,9 @@
       { "ext": ["tsv"], "name": "Tab-separated table", "mimeType": "text/tab-separated-values", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["xvg"], "name": "GROMACS XVG data", "mimeType": "application/x-xvg", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["xlsx"], "name": "Excel workbook", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "role": "Viewer", "rank": "Alternate" },
-      { "ext": ["ods"], "name": "OpenDocument spreadsheet", "mimeType": "application/vnd.oasis.opendocument.spreadsheet", "role": "Viewer", "rank": "Alternate" }
+      { "ext": ["ods"], "name": "OpenDocument spreadsheet", "mimeType": "application/vnd.oasis.opendocument.spreadsheet", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["qti"], "name": "QtiPlot project", "mimeType": "application/x-qtiplot", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["opj", "opju"], "name": "Origin project", "mimeType": "application/x-origin-project", "role": "Viewer", "rank": "Alternate" }
     ],
     "linux": {
       "deb": {

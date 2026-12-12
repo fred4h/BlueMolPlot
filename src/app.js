@@ -1,5 +1,5 @@
-/* BluePlot — the application (BP.app): project, windows and tabs, the project explorer, menus and shortcuts, undo,
- * opening, importing, saving and exporting, the results log, and the matrix and notes windows. */
+/* BluePlot — the application (BP.app): project, the windows of the workspace, the project explorer, menus and
+ * shortcuts, undo, opening, importing, saving and exporting, the results log, and the matrix and notes windows. */
 (function (BP) {
   'use strict';
   const VERSION = '0.1.0';
@@ -10,10 +10,14 @@
   const KIND_NAME = { book: 'Worksheet', graph: 'Graph', matrix: 'Matrix', note: 'Notes' };
 
   const app = {
-    version: VERSION, project: null, file: null, dirty: false, views: new Map(), tabs: [], active: null,
+    version: VERSION, project: null, file: null, dirty: false, views: new Map(), active: null,
     undoStack: [], redoStack: [], prefs: {}, propsAxis: null
   };
   BP.app = app;
+  let ws = null;   // the workspace: the open windows (BP.Workspace), made at start
+  /** The open windows, from the bottom to the top. */
+  Object.defineProperty(app, 'tabs', { get: () => (ws ? ws.order : []) });
+  Object.defineProperty(app, 'workspace', { get: () => ws });
 
   // ---------------------------------------------------------------- preferences
   function loadPrefs() { try { return Object.assign({ theme: 'dark', sparklines: true, showProps: true, comma: false, logMin: true }, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch (e) { return { theme: 'dark', sparklines: true, showProps: true }; } }
@@ -25,18 +29,27 @@
   function setProject(p, file) {
     for (const v of app.views.values()) if (v.destroy) v.destroy();
     app.views.clear();
+    ws.reset();
     app.project = p;
     p.log = Array.isArray(p.log) ? p.log : [];
     app.file = file || null;
     app.dirty = false;
     app.undoStack = []; app.redoStack = [];
-    app.tabs = p.windows.filter(w => w.kind !== 'note' || p.windows.length < 4).slice(-8).map(w => w.id);
     app.active = null;
-    const first = p.active && p.windows.some(w => w.id === p.active) ? p.active : (p.windows[0] || {}).id;
     renderLog();
+    // the windows open where they were left; a project without places opens its first windows, tiled or cascaded
+    const wanted = p.active;
+    const placed = p.windows.filter(w => w.geom && w.geom.open).sort((a, b) => (a.geom.z || 0) - (b.geom.z || 0));
+    const fresh = !p.windows.some(w => w.geom);
+    const open = placed.length ? placed : fresh ? p.windows.slice(0, 8) : [];
+    for (const w of open) ws.open(w.id, 'load');
+    if (fresh && open.length > 1) { if (open.length <= 4) ws.tile(); else ws.cascade(); }
+    const first = wanted && ws.isOpen(wanted) ? wanted : open.length ? open[open.length - 1].id : null;
     if (first) app.showWindow(first); else renderAll();
+    app.dirty = false; updateTitle();
     if (p.warnings && p.warnings.length) toast(p.warnings.join(' '));
   }
+  app.setProject = setProject;
   app.newProject = async () => {
     if (!(await confirmDiscard())) return;
     setProject(D.newProject('Untitled'));
@@ -61,33 +74,44 @@
   }
   const activeView = () => (app.active ? app.views.get(app.active) || null : null);
   app.activeView = activeView;
-  app.showWindow = id => {
-    const w = win(id);
-    if (!w) return;
-    if (!app.tabs.includes(id)) app.tabs.push(id);
-    app.active = id;
-    app.project.active = id;
-    const v = viewOf(w);
-    const box = $('view');
-    if (box.firstChild !== v.el) { clear(box); box.appendChild(v.el); }
-    if (v.onShow) v.onShow();
-    renderTabs(); renderTree(); renderProps(); updateTitle(); updateSelStats();
-    if (v.focus) setTimeout(() => v.focus(), 0);
-  };
-  function closeTab(id) {
-    const i = app.tabs.indexOf(id);
-    if (i < 0) return;
-    app.tabs.splice(i, 1);
-    if (app.active === id) { const next = app.tabs[Math.min(i, app.tabs.length - 1)]; if (next) app.showWindow(next); else { app.active = null; renderAll(); } }
-    else renderTabs();
-  }
+  /** Show a window in the workspace: opened if hidden, restored if minimized, brought to the front and active. */
+  app.showWindow = id => { if (win(id)) ws.open(id, 'frame'); };
+  /** Hide a window: it leaves the workspace and stays in the project (the explorer opens it again). */
+  function closeTab(id) { if (ws.isOpen(id)) ws.hide(id); }
   app.closeTab = closeTab;
+  app.hideWindow = closeTab;
+  const subtitle = w => w.label || w.title || '';
+  const describe = w => ({ icon: KIND_ICON[w.kind], name: w.name, sub: subtitle(w), tip: KIND_NAME[w.kind] + ' ' + w.name + (subtitle(w) ? ' — ' + subtitle(w) : '') });
+  function makeWorkspace() {
+    ws = BP.Workspace($('view'), {
+      win, view: viewOf, describe,
+      activated: (id, how, same) => {
+        app.active = id;
+        if (app.project) app.project.active = id;
+        const v = activeView();
+        if (!same) { renderTree(); renderProps(); updateTitle(); updateSelStats(); welcomeState(); }
+        // a click inside a window gives the focus to what was clicked; otherwise the window's view takes it
+        if (v && v.focus && how !== 'body' && how !== 'load') setTimeout(() => { if (app.active === id) v.focus(); }, 0);
+      },
+      shown: id => { const v = app.views.get(id); if (v) { v.stale = false; if (v.onShow) v.onShow(); } },
+      hidden: () => { renderTree(); welcomeState(); },
+      menu: (e, id) => { const w = win(id); if (w) BP.ui.contextMenu(e.clientX, e.clientY, windowItems(w)); },
+      changed: () => { if (app.project && app.project.windows.length) app.markDirty(); }
+    });
+  }
+  /** The welcome card shows while no window is open. */
+  let welcomeEl = null;
+  function welcomeState() {
+    const none = !ws || !ws.order.length;
+    if (none && !welcomeEl) { welcomeEl = welcome(); $('view').prepend(welcomeEl); }
+    else if (!none && welcomeEl) { welcomeEl.remove(); welcomeEl = null; }
+  }
   async function deleteWindow(id) {
     const w = win(id);
     if (!w) return;
     const used = w.kind === 'book' || w.kind === 'matrix' ? app.project.windows.filter(g => g.kind === 'graph' && JSON.stringify(g.layers).includes(id)).map(g => g.name) : [];
     if (!(await BP.ui.confirmBox('Delete ' + w.name, 'Delete the ' + KIND_NAME[w.kind].toLowerCase() + ' “' + w.name + '”?' + (used.length ? '\nIt is used by ' + used.join(', ') + ', whose plots of it will be empty.' : '') + '\n(Undo brings it back.)', 'Delete', true))) return;
-    app.commit('Delete ' + w.name, () => { app.project.windows = app.project.windows.filter(x => x.id !== id); app.tabs = app.tabs.filter(t => t !== id); const v = app.views.get(id); if (v && v.destroy) v.destroy(); app.views.delete(id); if (app.active === id) app.active = app.tabs[app.tabs.length - 1] || null; });
+    app.commit('Delete ' + w.name, () => { app.project.windows = app.project.windows.filter(x => x.id !== id); const v = app.views.get(id); if (v && v.destroy) v.destroy(); app.views.delete(id); });
   }
 
   // ---------------------------------------------------------------- undo and refresh
@@ -106,13 +130,18 @@
     return true;
   };
   function restore(snap, quiet) {
+    // windows keep their places: an undo brings back data, not the window positions of that moment
+    const places = new Map(app.project.windows.map(w => [w.id, w.geom]));
     const p = D.revive(JSON.parse(snap));
     p.log = Array.isArray(p.log) ? p.log : [];
+    for (const w of p.windows) if (places.get(w.id)) w.geom = places.get(w.id);
     for (const v of app.views.values()) if (v.destroy) v.destroy();
     app.views.clear();
     app.project = p;
-    app.tabs = app.tabs.filter(id => p.windows.some(w => w.id === id));
-    if (!p.windows.some(w => w.id === app.active)) app.active = app.tabs[app.tabs.length - 1] || null;
+    const order = p.windows.filter(w => w.geom && w.geom.open).sort((a, b) => (a.geom.z || 0) - (b.geom.z || 0)).map(w => w.id);
+    ws.sync(order);
+    if (!p.windows.some(w => w.id === app.active) || !ws.isOpen(app.active)) app.active = ws.order[ws.order.length - 1] || null;
+    if (app.active) ws.activate(app.active, 'load');
     if (!quiet) refreshAfterChange(true);
   }
   app.undo = () => {
@@ -132,47 +161,46 @@
     BP.ui.status('Redone: ' + r.label);
   };
   function refreshAfterChange(rebuild) {
-    // views of windows that changed are re-rendered; graphs depend on sheets, so all open views refresh when shown
-    for (const [id, v] of app.views) if (id !== app.active) v.stale = true;
-    const v = activeView();
-    if (rebuild || !v) { if (app.active) app.showWindow(app.active); else renderAll(); renderLog(); return; }
-    if (v.render) v.render();
-    renderTabs(); renderTree(); renderProps(); renderLog(); updateTitle(); updateSelStats();
+    // every window in sight follows the change (a graph next to its worksheet updates as you type); the others
+    // are redrawn when they are shown again
+    ws.sync();
+    if (app.active && !win(app.active)) app.active = null;
+    if (app.active && !ws.isOpen(app.active)) ws.open(app.active, 'frame');   // a window made by the change
+    else if ((!app.active || !ws.active()) && ws.order.length) ws.activate(app.active && ws.isOpen(app.active) ? app.active : ws.order[ws.order.length - 1], 'frame');
+    for (const [id, v] of app.views) {
+      if (!ws.isVisible(id)) { v.stale = true; continue; }
+      if (rebuild && v.onShow) v.onShow(); else if (v.render) v.render();
+      v.stale = false;
+    }
+    ws.describeAll();
+    renderTree(); renderProps(); renderLog(); updateTitle(); updateSelStats(); welcomeState();
   }
   app.refresh = refreshAfterChange;
   app.markDirty = () => { app.dirty = true; updateTitle(); scheduleAutosave(); };
   function updateTitle() { document.title = (app.dirty ? '• ' : '') + (app.project ? app.project.name : '') + ' — BluePlot'; }
   function renderAll() {
-    const box = $('view');
-    const v = activeView();
-    if (!v) { clear(box); box.appendChild(welcome()); }
-    renderTabs(); renderTree(); renderProps(); updateTitle(); updateSelStats();
+    renderTree(); renderProps(); updateTitle(); updateSelStats(); welcomeState();
   }
 
-  // ---------------------------------------------------------------- explorer and tabs
-  function renderTabs() {
-    const bar = $('wtabs');
-    clear(bar);
-    for (const id of app.tabs) {
-      const w = win(id);
-      if (!w) continue;
-      const t = h('div.wtab' + (id === app.active ? '.on' : ''), { title: KIND_NAME[w.kind] + ' ' + w.name + (w.title ? ' — ' + w.title : '') }, icon(KIND_ICON[w.kind]), h('span.nm', w.name),
-        h('button.x', { type: 'button', title: 'Close (the window stays in the project)', onclick: e => { e.stopPropagation(); closeTab(id); } }, icon('i-close')));
-      t.addEventListener('click', () => app.showWindow(id));
-      t.addEventListener('auxclick', e => { if (e.button === 1) closeTab(id); });
-      t.addEventListener('contextmenu', e => { e.preventDefault(); BP.ui.contextMenu(e.clientX, e.clientY, windowItems(w)); });
-      bar.appendChild(t);
-    }
+  // ---------------------------------------------------------------- explorer and window menus
+  /** Duplicate a window: the copy opens a step lower and to the right of the original. */
+  function duplicate(w) {
+    let c;
+    app.commit('Duplicate ' + w.name, () => { c = D.duplicateWindow(app.project, w); if (c.geom) c.geom = Object.assign({}, c.geom, { x: c.geom.x + 26, y: c.geom.y + 26, open: false, state: 'normal' }); });
+    if (c) app.showWindow(c.id);
   }
   function windowItems(w) {
+    const open = ws.isOpen(w.id), st = ws.stateOf(w.id);
     return [
-      { label: 'Open', act: () => app.showWindow(w.id) },
+      { label: open ? 'Show' : 'Open', act: () => app.showWindow(w.id) },
       { label: 'Rename…', act: () => renameWindow(w) },
-      { label: 'Duplicate', act: () => app.commit('Duplicate ' + w.name, () => { const c = D.duplicateWindow(app.project, w); app.active = c.id; if (!app.tabs.includes(c.id)) app.tabs.push(c.id); }) },
-      { label: 'Move to folder', items: app.project.folders.map(f => ({ label: f.name, checked: () => w.folder === f.id, act: () => app.commit('Move to folder', () => { w.folder = f.id; }) })) },
+      { label: 'Duplicate', act: () => duplicate(w) },
+      { label: 'Move to folder', items: app.project.folders.map(f => ({ label: f.id === 'root' ? app.project.name : f.name, checked: () => w.folder === f.id, act: () => app.commit('Move to folder', () => { w.folder = f.id; }) })) },
       { sep: true },
       w.kind === 'graph' ? { label: 'Export…', act: () => app.exportGraph(w) } : w.kind === 'book' ? { label: 'Export sheet…', act: () => exportSheet(w) } : null,
-      { label: 'Close tab', act: () => closeTab(w.id), disabled: !app.tabs.includes(w.id) },
+      open ? { label: st === 'min' ? 'Restore' : 'Minimize', act: () => (st === 'min' ? ws.restore(w.id) : ws.minimize(w.id)) } : null,
+      open ? { label: st === 'max' ? 'Restore size' : 'Maximize', act: () => ws.toggleMax(w.id) } : null,
+      { label: 'Hide', act: () => closeTab(w.id), disabled: !open },
       { label: 'Delete…', act: () => deleteWindow(w.id) }
     ];
   }
@@ -199,7 +227,7 @@
       const box = h('div.kids' + (open ? '' : '.closed'));
       for (const k of kids) box.appendChild(folderNode(k));
       for (const w of wins) {
-        const n = h('div.node.k-' + w.kind + (w.id === app.active ? '.active' : ''), { draggable: true, title: KIND_NAME[w.kind] + (w.title ? ': ' + w.title : '') }, h('span.tw'), icon(KIND_ICON[w.kind]), h('span.nm', w.name, w.title ? h('small', w.title) : null));
+        const n = h('div.node.k-' + w.kind + (w.id === app.active ? '.active' : '') + (ws.isOpen(w.id) ? '' : '.hid'), { draggable: true, title: KIND_NAME[w.kind] + (subtitle(w) ? ': ' + subtitle(w) : '') + (ws.isOpen(w.id) ? '' : ' (hidden: click to open)') }, h('span.tw'), icon(KIND_ICON[w.kind]), h('span.nm', w.name, subtitle(w) ? h('small', subtitle(w)) : null));
         n.addEventListener('click', () => app.showWindow(w.id));
         n.addEventListener('dblclick', () => renameWindow(w));
         n.addEventListener('contextmenu', e => { e.preventDefault(); BP.ui.contextMenu(e.clientX, e.clientY, windowItems(w)); });
@@ -219,10 +247,11 @@
   async function renameProject() { const v = await BP.ui.promptBox('Rename the project', 'Name', app.project.name); if (v && v.trim()) app.commit('Rename project', () => { app.project.name = v.trim(); }); }
 
   // ---------------------------------------------------------------- new windows
-  app.newBook = () => app.commit('New worksheet', () => { const b = D.newBook(app.project, { ncols: 2 }); app.active = b.id; app.tabs.push(b.id); }) && app.showWindow(app.active);
-  app.newMatrix = () => app.commit('New matrix', () => { const m = D.newMatrix(app.project, { nx: 21, ny: 21, x0: -2, x1: 2, y0: -2, y1: 2 }); D.matrixFromFormula(m, 'exp(-(x^2 + y^2))'); app.active = m.id; app.tabs.push(m.id); }) && app.showWindow(app.active);
-  app.newNote = () => app.commit('New notes', () => { const n = D.newNote(app.project, {}); app.active = n.id; app.tabs.push(n.id); }) && app.showWindow(app.active);
-  app.newGraph = () => app.commit('New graph', () => { const g = G.newGraph(app.project, {}); app.active = g.id; app.tabs.push(g.id); }) && app.showWindow(app.active);
+  const created = (label, make) => { let w; if (app.commit(label, () => { w = make(); })) app.showWindow(w.id); return w; };
+  app.newBook = () => created('New worksheet', () => D.newBook(app.project, { ncols: 2 }));
+  app.newMatrix = () => created('New matrix', () => { const m = D.newMatrix(app.project, { nx: 21, ny: 21, x0: -2, x1: 2, y0: -2, y1: 2 }); D.matrixFromFormula(m, 'exp(-(x^2 + y^2))'); return m; });
+  app.newNote = () => created('New notes', () => D.newNote(app.project, {}));
+  app.newGraph = () => created('New graph', () => G.newGraph(app.project, {}));
 
   // ---------------------------------------------------------------- selection, properties, status
   let propsTimer = 0;
@@ -309,11 +338,11 @@
       if (mode === 'stack' || mode === 'percent') { if (type === 'area') o.areaMode = mode; else o.barMode = mode; }
       if (['vertical', 'grid', 'doubleY', 'inset'].includes(mode)) o.layout = mode;
       let g;
-      app.commit('Plot ' + typeName(type), () => { g = BP.make.plotColumns(app.project, c.sel, type, o); app.tabs.push(g.id); app.active = g.id; });
+      app.commit('Plot ' + typeName(type), () => { g = BP.make.plotColumns(app.project, c.sel, type, o); });
       if (g) app.showWindow(g.id);
     } catch (e) { toast(e.message, 'error'); }
   };
-  app.plotMatrix = (m, type) => { let g; app.commit('Plot ' + m.name, () => { g = BP.make.plotMatrix(app.project, m, type); app.tabs.push(g.id); app.active = g.id; }); if (g) app.showWindow(g.id); };
+  app.plotMatrix = (m, type) => { let g; app.commit('Plot ' + m.name, () => { g = BP.make.plotMatrix(app.project, m, type); }); if (g) app.showWindow(g.id); };
   app.plotItems = () => PLOT_GROUPS.map(([grp, list]) => ({ label: grp, items: list.map(([id, ic, label]) => ({ label: typeName(id, label), icon: ic, act: () => app.plot(id) })) })).concat([{ sep: true }, { label: 'Function y = f(x)…', icon: 'pt-function', act: plotFunction }, { label: 'Plot gallery…', act: plotGallery }]);
   app.plotMenu = anchor => { const r = anchor.getBoundingClientRect(); BP.ui.contextMenu(r.left, r.bottom + 4, app.plotItems()); };
   async function plotGallery() {
@@ -335,7 +364,7 @@
     let g;
     app.commit('Plot function', () => {
       if (v.into && c.graph) { c.graph.layers[c.layerIndex].plots.push(G.newPlot('function', { fn: v.fn, range: [v.a, v.b], n: v.n || 500 })); g = c.graph; }
-      else { g = BP.make.plotFunction(app.project, v.fn, v.a, v.b, { n: v.n || 500 }); app.tabs.push(g.id); app.active = g.id; }
+      else g = BP.make.plotFunction(app.project, v.fn, v.a, v.b, { n: v.n || 500 });
     });
     if (g) app.showWindow(g.id);
   }
@@ -463,9 +492,66 @@
         catch (e) { toast(rd.name + ': ' + e.message, 'error'); }
         continue;
       }
+      const other = foreignProject(rd.name, rd.bytes);
+      if (other) {
+        if (!(await confirmDiscard())) return;
+        try {
+          const p = other.read();
+          fitToView(p);
+          setProject(p, null);
+          app.dirty = true; updateTitle();
+          reportImport(rd.name, p);
+        } catch (e) {
+          report(e);
+          toast(rd.name + ': ' + (e.message || String(e)), 'error', 9000);
+          app.log('Could not open ' + rd.name + ' (' + other.kind + ')', [{ t: 'text', text: e.message || String(e) }]);
+        }
+        continue;
+      }
       importBytes(rd.name, rd.bytes, opts);
     }
   };
+  /** Windows of another program's project keep their places, made for that program's screen: when they reach past this
+   *  workspace, they move closer together and shrink (not below a usable size) so that they fit. */
+  function fitToView(p) {
+    const v = $('view');
+    if (!v) return;
+    const W = v.clientWidth - 6, H = v.clientHeight - 6;
+    const open = p.windows.filter(w => w.geom && w.geom.open && w.geom.w > 0 && w.geom.state !== 'max');
+    if (!open.length || W < 300 || H < 200) return;
+    const right = Math.max(...open.map(w => w.geom.x + w.geom.w)), bottom = Math.max(...open.map(w => w.geom.y + w.geom.h));
+    const k = Math.min(1, W / right, H / bottom);
+    if (k >= 0.99) return;
+    for (const w of p.windows) {
+      const g = w.geom;
+      if (!g || !(g.w > 0)) continue;
+      g.x = Math.round(g.x * k); g.y = Math.round(g.y * k);
+      // not below a size where the window's content still shows (a graph's toolbar takes two rows)
+      const minW = w.kind === 'graph' ? 380 : 320, minH = w.kind === 'graph' ? 320 : 220;
+      g.w = Math.min(W, Math.max(minW, Math.round(g.w * k))); g.h = Math.min(H, Math.max(minH, Math.round(g.h * k)));
+      g.x = Math.max(0, Math.min(g.x, W - g.w)); g.y = Math.max(0, Math.min(g.y, H - g.h));
+    }
+  }
+  /** Projects of other programs that open as a whole project: QtiPlot (.qti, .qti.gz) and Origin (.opj, .opju). */
+  function foreignProject(name, bytes) {
+    const unz = () => (BP.zip.isGzip(bytes) ? BP.zip.gunzip(bytes) : bytes);
+    if (/\.qti(\.gz)?$/i.test(name) || (BP.qtiplot && BP.qtiplot.isQti(new TextDecoder().decode(unz().subarray(0, 80))))) return { kind: 'QtiPlot', read: () => BP.qtiplot.parse(new TextDecoder('utf-8').decode(unz()), name) };
+    if (BP.origin && (/\.opju?$/i.test(name) || BP.origin.isOrigin(bytes))) return { kind: 'Origin', read: () => BP.origin.parse(bytes, name) };
+    return null;
+  }
+  /** What came over from another program, and what did not: in the results, so that it can be read again. */
+  function reportImport(name, p) {
+    const info = p.importInfo || {};
+    const count = k => p.windows.filter(w => w.kind === k).length;
+    const parts = [['book', 'workbook', 'workbooks'], ['matrix', 'matrix', 'matrices'], ['graph', 'graph', 'graphs'], ['note', 'note', 'notes']].map(([k, one, more]) => [count(k), one, more]).filter(x => x[0]).map(([c, one, more]) => c + ' ' + (c > 1 ? more : one));
+    const rows = [['Project', name], ['Made with', info.version || info.from || '?'], ['Opened', parts.join(', ') || 'nothing']];
+    if (p.folders.length > 1) rows.push(['Folders', String(p.folders.length - 1)]);
+    const blocks = [{ t: 'table', head: ['', ''], rows }];
+    if (info.warnings && info.warnings.length) blocks.push({ t: 'text', text: info.warnings.join('\n') });
+    blocks.push({ t: 'text', text: 'Saving keeps a BluePlot project (.bplot); the ' + (info.from || 'original') + ' file is not changed.' });
+    app.log('Opened ' + name + ' (' + (info.from || 'another program') + ')', blocks);
+    toast('Opened ' + name + ' from ' + (info.from || 'another program') + (info.warnings && info.warnings.length ? ' (see the results for what was left out)' : ''), info.warnings && info.warnings.length ? undefined : 'ok', 7000);
+  }
   function importBytes(name, bytes, opts) {
     let res;
     try { res = BP.io.importBytes(name, bytes, opts); }
@@ -476,7 +562,6 @@
       const sheets = res.sheets.map(s => { const sh = D.newSheet(s.name || 'Sheet1', 0); for (const c of s.columns) D.addColumn(sh, { name: undefined, longName: c.longName, units: c.units, comments: c.comments, role: c.role, type: c.type, data: c.data }); return sh; });
       book = D.newBook(app.project, { name: app.project.windows.some(w => w.name === base) ? D.nextName(app.project, base) : base, title: res.title || name, sheets: sheets.length ? sheets : [D.newSheet('Sheet1')] });
       book.comments = 'Imported from ' + name + ' (' + res.formatName + ')' + (res.info ? '\n' + res.info : '');
-      app.tabs.push(book.id); app.active = book.id;
       if (app.project.windows.length === 1 && app.project.name === 'Untitled') app.project.name = base;
     });
     if (book) { app.showWindow(book.id); const n = book.sheets.reduce((s, x) => s + D.rowCount(x), 0); BP.ui.status('Imported ' + name + ': ' + book.sheets.length + ' sheet(s), ' + n + ' rows (' + res.formatName + ')'); if (res.warnings && res.warnings.length) toast(res.warnings.slice(0, 3).join(' '), 'error'); }
@@ -694,7 +779,8 @@
   function shortcuts() {
     const k = (a, b) => [h('div', a.split('+').map((x, i) => [i ? '+' : '', h('kbd', x)])), h('div', b)];
     return dialog({ title: 'Keyboard and mouse', wide: true, body: h('div.keys',
-      h('div.keys-h', 'Everywhere'), k('Ctrl+N', 'New worksheet'), k('Ctrl+O', 'Open a project or data files'), k('Ctrl+I', 'Import with options'), k('Ctrl+S', 'Save the project'), k('Ctrl+Shift+S', 'Save as'), k('Ctrl+Z', 'Undo'), k('Ctrl+Y', 'Redo (also Ctrl+Shift+Z)'), k('Ctrl+W', 'Close the tab'), k('Ctrl+Tab', 'Next tab'), k('F1', 'This help'),
+      h('div.keys-h', 'Everywhere'), k('Ctrl+N', 'New worksheet'), k('Ctrl+O', 'Open a project or data files'), k('Ctrl+I', 'Import with options'), k('Ctrl+S', 'Save the project'), k('Ctrl+Shift+S', 'Save as'), k('Ctrl+Z', 'Undo'), k('Ctrl+Y', 'Redo (also Ctrl+Shift+Z)'), k('Ctrl+W', 'Hide the active window'), k('Ctrl+Tab', 'Next window (Ctrl+Shift+Tab: previous)'), k('F1', 'This help'),
+      h('div.keys-h', 'Windows'), h('div', 'Title bar'), h('div', 'Drag to move; double-click to maximize or restore; right-click for more'), h('div', 'Edges and corners'), h('div', 'Drag to resize'), h('div', 'Window menu'), h('div', 'Cascade, Tile, and every open window'),
       h('div.keys-h', 'Worksheets'), k('Arrows', 'Move; Shift + arrows select'), k('Enter', 'Edit the cell (or type directly)'), k('Tab', 'Next column'), k('Delete', 'Clear the selection'), k('Ctrl+C', 'Copy (paste into Excel, LibreOffice…)'), k('Ctrl+V', 'Paste a table (with a header line, it becomes the long names)'), k('Ctrl+D', 'Fill down'), k('Ctrl+A', 'Select all'),
       h('div', 'Click a column name'), h('div', 'Select the column (Ctrl: add, Shift: range); double-click: properties; right-click: more'),
       h('div.keys-h', 'Graphs'), k('V', 'Select and move'), k('Z', 'Zoom: drag a rectangle'), k('H', 'Pan the axes (or turn a 3D layer)'), k('R', 'Data reader (Shift+click labels the point)'), k('T', 'Add text'), k('A', 'Draw an arrow'), k('L', 'Draw a line'), k('Delete', 'Delete the selected text, arrow or plot'), k('Ctrl+R', 'Rescale'), k('Ctrl+E', 'Export'),
@@ -813,7 +899,7 @@
         { label: 'Select all', kbd: 'Ctrl+A', disabled: need('book'), act: () => activeView().selectAll() },
         { sep: true },
         { label: 'Rename the window…', disabled: () => !app.active, act: () => renameWindow(win(app.active)) },
-        { label: 'Duplicate the window', disabled: () => !app.active, act: () => app.commit('Duplicate', () => { const c = D.duplicateWindow(app.project, win(app.active)); app.tabs.push(c.id); app.active = c.id; }) },
+        { label: 'Duplicate the window', disabled: () => !app.active, act: () => duplicate(win(app.active)) },
         { label: 'Delete the window…', disabled: () => !app.active, act: () => deleteWindow(app.active) },
         { sep: true },
         { label: 'Decimal comma when typing and pasting', checked: () => !!app.prefs.comma, act: () => { app.prefs.comma = !app.prefs.comma; app.savePrefs(); } }] },
@@ -870,7 +956,20 @@
         { label: 'Light interface', checked: () => app.prefs.theme === 'light', act: () => { app.prefs.theme = app.prefs.theme === 'light' ? 'dark' : 'light'; app.savePrefs(); applyTheme(); } },
         { label: 'Properties panel', checked: () => app.prefs.showProps !== false, act: () => toggleProps() },
         { label: 'Results', checked: () => !app.prefs.logMin, act: () => { app.prefs.logMin = !app.prefs.logMin; app.savePrefs(); applyLayout(); } },
-        { label: 'Column previews in worksheets', checked: () => app.prefs.sparklines !== false, act: () => { app.prefs.sparklines = !(app.prefs.sparklines !== false); app.savePrefs(); for (const v of app.views.values()) if (v.kind === 'book') app.views.delete(v.book.id); if (app.active) app.showWindow(app.active); } }] },
+        { label: 'Column previews in worksheets', checked: () => app.prefs.sparklines !== false, act: () => { app.prefs.sparklines = !(app.prefs.sparklines !== false); app.savePrefs(); for (const v of [...app.views.values()]) if (v.kind === 'book') app.views.delete(v.book.id); ws.sync(); } }] },
+      { label: 'Window', items: () => [
+        { label: 'Cascade', act: () => ws.cascade(), disabled: () => !ws.order.length },
+        { label: 'Tile', act: () => ws.tile(), disabled: () => !ws.order.length },
+        { label: 'Arrange minimized windows', act: () => ws.arrangeIcons(), disabled: () => !ws.order.length },
+        { sep: true },
+        { label: 'Minimize all', act: () => ws.minimizeAll(), disabled: () => !ws.order.length },
+        { label: 'Hide all', act: () => ws.hideAll(), disabled: () => !ws.order.length },
+        { label: 'Show all', act: () => { for (const w of app.project.windows) if (!ws.isOpen(w.id)) ws.open(w.id, 'load'); ws.cascade(); }, disabled: () => app.project.windows.every(w => ws.isOpen(w.id)) },
+        { sep: true },
+        { label: 'Next window', kbd: 'Ctrl+Tab', act: () => ws.next(1), disabled: () => ws.order.length < 2 },
+        { label: 'Hide the active window', kbd: 'Ctrl+W', act: () => closeTab(app.active), disabled: () => !app.active },
+        ws.order.length ? { sep: true } : null
+      ].concat(ws.order.slice().sort((a, b) => (win(a).name > win(b).name ? 1 : -1)).map(id => { const w = win(id); return { label: w.name + (subtitle(w) ? ' — ' + subtitle(w) : '') + (ws.stateOf(id) === 'min' ? ' (minimized)' : ''), icon: KIND_ICON[w.kind], checked: () => app.active === id, act: () => app.showWindow(id) }; })).filter(Boolean) },
       { label: 'Help', items: () => [
         { label: 'Keyboard and mouse', kbd: 'F1', act: shortcuts },
         { label: 'Formulas', act: app.formulaHelp },
@@ -935,7 +1034,7 @@
       else if (k === 'e') { e.preventDefault(); if (app.ctx().graph) app.exportGraph(); else if (app.ctx().book) exportSheet(); }
       else if (k === 'r') { e.preventDefault(); const v = activeView(); if (v && v.kind === 'graph') v.rescale(); }
       else if (k === 'w') { e.preventDefault(); if (app.active) closeTab(app.active); }
-      else if (k === 'tab') { e.preventDefault(); if (app.tabs.length) { const i = app.tabs.indexOf(app.active); app.showWindow(app.tabs[(i + (e.shiftKey ? -1 : 1) + app.tabs.length) % app.tabs.length]); } }
+      else if (k === 'tab') { e.preventDefault(); ws.next(e.shiftKey ? -1 : 1); }
       else if (typing) return;
       else if (k === 'z' && !e.shiftKey) { e.preventDefault(); app.undo(); }
       else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); app.redo(); }
@@ -962,6 +1061,7 @@
     $('log-toggle').addEventListener('click', () => { app.prefs.logMin = !app.prefs.logMin; app.savePrefs(); applyLayout(); });
     for (const b of document.querySelectorAll('#explorer [data-act]')) b.addEventListener('click', () => { const a = b.dataset.act; if (a === 'newFolder') newFolder('root'); else app[a](); });
     resizers(); keys(); applyLayout();
+    makeWorkspace();
     setProject(D.newProject('Untitled'));
     BP.native.onOpenFile(doc => app.openFiles([doc]));
     if (!(window.BP_TAURI && window.BP_TAURI.selfTest)) await offerRestore();

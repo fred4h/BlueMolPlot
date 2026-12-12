@@ -32,15 +32,15 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   await page.click('.welcome .actions button.primary');
   await page.waitForSelector('.grid');
   check('worksheet opened', await ev(() => BP.app.activeView().kind === 'book'));
-  await page.click('.grid .row .c[data-r="0"][data-c="0"]');
+  await page.click('.mdiwin.active .grid .row .c[data-r="0"][data-c="0"]');
   for (const v of ['1', '2', '3', '4', '5']) { await page.keyboard.type(v); await page.keyboard.press('Enter'); }
-  await page.click('.grid .row .c[data-r="0"][data-c="1"]');
+  await page.click('.mdiwin.active .grid .row .c[data-r="0"][data-c="1"]');
   for (const v of ['2.1', '3.9', '6.2', '7.8', '10.1']) { await page.keyboard.type(v); await page.keyboard.press('Enter'); }
   const typed = await ev(() => { const s = BP.app.activeView().sheet(); return [s.columns[0].data, s.columns[1].data]; });
   check('typed values', JSON.stringify(typed) === JSON.stringify([[1, 2, 3, 4, 5], [2.1, 3.9, 6.2, 7.8, 10.1]]), typed);
   STEP('formulas: a new column C = B / A through Set values');
   await ev(() => BP.app.commit('Add column', () => BP.data.addColumn(BP.app.activeView().sheet(), {})));
-  await page.click('.grid .hrow.names .c[data-c="2"]');
+  await page.click('.mdiwin.active .grid .hrow.names .c[data-c="2"]');
   await ev(() => BP.app.run('setValues'));
   await page.waitForSelector('#dlg[open] textarea');
   await page.fill('#dlg textarea', 'B / A');
@@ -57,15 +57,15 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   await page.keyboard.press('Control+y');
   check('redo', await ev(() => BP.app.project.windows.find(w => w.kind === 'book').sheets[0].columns[1].data[0]) === 4.2);
   STEP('paste a table with a header line into a new sheet');
-  await page.click('.sheets .add');
-  await page.click('.grid .row .c[data-r="0"][data-c="0"]');
-  await ev(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'Time\tSignal\tNoise\n0\t1.5\t0.1\n1\t2.5\t0.2\n2\t2.0\t0.1\n3\t3.5\t0.3\n'); document.querySelector('.grid').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })); });
+  await page.click('.mdiwin.active .sheets .add');
+  await page.click('.mdiwin.active .grid .row .c[data-r="0"][data-c="0"]');
+  await ev(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'Time\tSignal\tNoise\n0\t1.5\t0.1\n1\t2.5\t0.2\n2\t2.0\t0.1\n3\t3.5\t0.3\n'); document.querySelector('.mdiwin.active .grid').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })); });
   const pasted = await ev(() => { const s = BP.app.activeView().sheet(); return s.columns.map(c => c.longName + ':' + c.data.join(',')); });
   check('paste with header', pasted[0] === 'Time:0,1,2,3' && pasted[1] === 'Signal:1.5,2.5,2,3.5', pasted);
   await shot('10_sheet_typed');
   STEP('plotting the selection');
-  await page.click('.grid .hrow.names .c[data-c="0"]');
-  await page.click('.grid .hrow.names .c[data-c="1"]', { modifiers: ['Shift'] });
+  await page.click('.mdiwin.active .grid .hrow.names .c[data-c="0"]');
+  await page.click('.mdiwin.active .grid .hrow.names .c[data-c="1"]', { modifiers: ['Shift'] });
   await ev(() => BP.app.plot('linesymbol'));
   check('graph made', await ev(() => BP.app.activeView().kind === 'graph' && BP.app.activeView().graph.layers[0].plots.length === 1));
   await shot('11_graph');
@@ -74,7 +74,7 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   await shot('12_menu_help');
   await page.keyboard.press('Escape');
   STEP('graph tools: zoom rectangle, rescale, pan, reader, text');
-  const box = await page.locator('.gcanvas').boundingBox();
+  const box = await page.locator('.mdiwin.active .gcanvas').boundingBox();
   await page.keyboard.press('z');
   await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.3); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 4 }); await page.mouse.up();
   const zoomed = await ev(() => { const a = BP.app.activeView().graph.layers[0].axes; return [a.x.auto, a.y.auto, a.x.min, a.x.max]; });
@@ -88,7 +88,7 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   check('undo pan', await ev(() => BP.app.activeView().graph.layers[0].axes.x.auto === true));
   await page.keyboard.press('r');
   const pt = await ev(() => { const v = BP.app.activeView(), i = v.info(), p = i.layers[0].plots[0].points[2]; return p; });
-  const cv = await page.locator('.gcanvas canvas').first().boundingBox();
+  const cv = await page.locator('.mdiwin.active .gcanvas canvas').first().boundingBox();
   const vz = await ev(() => { const v = BP.app.activeView(); return null; });
   void vz;
   await page.mouse.move(box.x + 10, box.y + 10);
@@ -187,7 +187,7 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   STEP('3D: turn the surface by dragging');
   await ev(() => { BP.app.dirty = false; return BP.app.openExample('surface'); });
   const az0 = await ev(() => BP.app.activeView().graph.layers[0].view3d.az);
-  const b3 = await page.locator('.gcanvas').boundingBox();
+  const b3 = await page.locator('.mdiwin.active .gcanvas').boundingBox();
   await page.mouse.move(b3.x + b3.width / 2, b3.y + b3.height / 2); await page.mouse.down(); await page.mouse.move(b3.x + b3.width / 2 + 80, b3.y + b3.height / 2 + 20, { steps: 5 }); await page.mouse.up();
   check('3D rotation', await ev(() => BP.app.activeView().graph.layers[0].view3d.az) !== az0);
   await shot('20_surface_turned');
@@ -197,7 +197,7 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   await ev(() => { const b = BP.app.project.windows.find(w => w.kind === 'book'); BP.app.showWindow(b.id); });
   await shot('22_light_sheet');
   STEP('context menus');
-  await page.click('.grid .hrow.names .c[data-c="1"]', { button: 'right' });
+  await page.click('.mdiwin.active .grid .hrow.names .c[data-c="1"]', { button: 'right' });
   check('column context menu', await page.locator('.ctx').count() === 1);
   await shot('23_column_menu');
   await page.keyboard.press('Escape');

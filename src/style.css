@@ -6,6 +6,7 @@
   --ok: #34d17c; --warn: #ffb54d; --bad: #ff6b6b;
   --grid-bg: #0c131e; --grid-line: #1b2638; --grid-head: #111a28; --cell-sel: rgba(79, 140, 255, 0.22); --formula: #c3a6ff;
   --page-shadow: 0 6px 30px rgba(0, 0, 0, 0.55); --canvas-bg: #131c2b;
+  --ws-bg: #070b12; --title-active: #1b2a42; --danger: #e5484d;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --left-w: 250px; --right-w: 320px; --log-h: 170px;
@@ -17,6 +18,7 @@
   --accent: #2563eb; --accent-2: #1d4ed8; --accent-soft: rgba(37, 99, 235, 0.1); --accent-line: rgba(37, 99, 235, 0.4);
   --grid-bg: #ffffff; --grid-line: #e3e8ef; --grid-head: #f3f6fa; --cell-sel: rgba(37, 99, 235, 0.14); --formula: #7c3aed;
   --page-shadow: 0 4px 22px rgba(20, 40, 80, 0.18); --canvas-bg: #dfe5ee;
+  --ws-bg: #c9d2df; --title-active: #dce8fb; --danger: #e5484d;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -69,10 +71,10 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 #explorer, #props { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 #explorer { border-right: 1px solid var(--line); }
 #props { border-left: 1px solid var(--line); }
-#center { display: grid; grid-template-rows: auto minmax(0, 1fr) 5px var(--log-h); min-height: 0; min-width: 0; }
-#center.log-min { grid-template-rows: auto minmax(0, 1fr) 0 31px; }
+#center { display: grid; grid-template-rows: minmax(0, 1fr) 5px var(--log-h); min-height: 0; min-width: 0; }
+#center.log-min { grid-template-rows: minmax(0, 1fr) 0 31px; }
 #center.log-min #logbody { display: none; }
-#wtabs { grid-row: 1; } #view { grid-row: 2; } #rz-log { grid-row: 3; } #logpanel { grid-row: 4; }
+#view { grid-row: 1; } #rz-log { grid-row: 2; } #logpanel { grid-row: 3; }
 .resizer { background: transparent; position: relative; z-index: 5; }
 .resizer.v { cursor: col-resize; }
 .resizer.h { cursor: row-resize; }
@@ -102,18 +104,40 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 .node.hidden-win .nm { opacity: 0.55; font-style: italic; }
 
 /* ---------- window tabs ---------- */
-#wtabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; min-height: 38px; }
-#wtabs:empty { display: none; }
-.wtab { display: inline-flex; align-items: center; gap: 6px; height: 31px; padding: 0 6px 0 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; white-space: nowrap; background: transparent; flex: none; }
-.wtab:hover { color: var(--text); background: var(--panel-2); }
-.wtab.on { color: var(--text); background: var(--bg); border-color: var(--line); position: relative; top: 1px; }
-.wtab .ic { width: 15px; height: 15px; }
-.wtab .x { border: 0; background: transparent; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; padding: 0; color: var(--faint); }
-.wtab .x:hover { background: var(--panel-3); color: var(--text); }
-.wtab .x .ic { width: 13px; height: 13px; }
-.wtab.dirty .nm::after { content: ' •'; color: var(--warn); }
 
 #view { position: relative; min-height: 0; min-width: 0; overflow: hidden; background: var(--bg); }
+/* the workspace and its windows (as in Origin and QtiPlot) */
+#view.mdi { background: var(--ws-bg); }
+#view.dragging, #view.dragging * { user-select: none; }
+#view.dragging .mdi-body { pointer-events: none; }
+.mdiwin { position: absolute; display: grid; grid-template-rows: 28px minmax(0, 1fr); background: var(--bg); border: 1px solid var(--line-2);
+  border-radius: 8px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28); min-width: 0; overflow: hidden; }
+.mdiwin.active { border-color: var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(79, 140, 255, 0.25); }
+.mdi-title { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 9px; background: var(--panel-2); border-bottom: 1px solid var(--line);
+  cursor: default; user-select: none; min-width: 0; color: var(--muted); }
+.mdiwin.active .mdi-title { background: var(--title-active); color: var(--text); }
+.mdi-title .wic .ic { width: 15px; height: 15px; display: block; }
+.mdi-title .nm { font-weight: 600; white-space: nowrap; }
+.mdi-title .sub { color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mdi-title .sp { flex: 1; }
+.mdi-title .wb { border: 0; background: transparent; width: 24px; height: 22px; border-radius: 5px; display: grid; place-items: center; padding: 0; color: var(--faint); flex: none; }
+.mdi-title .wb:hover { background: var(--panel-3); color: var(--text); }
+.mdi-title .wb.close:hover { background: var(--danger); color: #fff; }
+.mdi-title .wb .ic { width: 15px; height: 15px; }
+.mdi-body { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+.mdiwin .rz { position: absolute; z-index: 3; }
+.rz-n, .rz-s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; } .rz-n { top: -3px; } .rz-s { bottom: -3px; }
+.rz-e, .rz-w { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; } .rz-e { right: -3px; } .rz-w { left: -3px; }
+.rz-ne, .rz-nw, .rz-se, .rz-sw { width: 12px; height: 12px; }
+.rz-ne { top: -3px; right: -3px; cursor: nesw-resize; } .rz-sw { bottom: -3px; left: -3px; cursor: nesw-resize; }
+.rz-nw { top: -3px; left: -3px; cursor: nwse-resize; } .rz-se { bottom: -3px; right: -3px; cursor: nwse-resize; }
+.mdiwin.max { border-radius: 0; border-width: 0; box-shadow: none; }
+.mdiwin.max .rz, .mdiwin.min .rz { display: none; }
+.mdiwin.min { grid-template-rows: 28px 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); border-radius: 6px; }
+.mdiwin.min .mdi-body { display: none; }
+.mdiwin.min .mdi-title { border-bottom: 0; cursor: pointer; }
+.mdiwin.min .wb.min { display: none; }
+#tree .node.hid .nm { opacity: 0.55; font-style: italic; }
 
 /* ---------- welcome ---------- */
 .welcome { position: absolute; inset: 0; overflow: auto; display: flex; background: radial-gradient(ellipse at 50% 30%, rgba(79, 140, 255, 0.12) 0%, transparent 60%); }

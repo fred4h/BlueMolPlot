@@ -10,4 +10,18 @@
     <glob pattern="*.xvg"/>
     <sub-class-of type="text/plain"/>
   </mime-type>
+  <mime-type type="application/x-qtiplot">
+    <comment>QtiPlot project</comment>
+    <glob pattern="*.qti"/>
+    <glob pattern="*.qti.gz"/>
+  </mime-type>
+  <mime-type type="application/x-origin-project">
+    <comment>Origin project</comment>
+    <glob pattern="*.opj"/>
+    <glob pattern="*.opju"/>
+    <magic priority="50">
+      <match type="string" value="CPYA " offset="0"/>
+      <match type="string" value="CPYUA " offset="0"/>
+    </magic>
+  </mime-type>
 </mime-info>

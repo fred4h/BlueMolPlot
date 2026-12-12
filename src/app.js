@@ -500,7 +500,11 @@
           setProject(p, null);
           app.dirty = true; updateTitle();
           reportImport(rd.name, p);
-        } catch (e) { report(e); toast(rd.name + ': ' + (e.message || String(e)), 'error'); }
+        } catch (e) {
+          report(e);
+          toast(rd.name + ': ' + (e.message || String(e)), 'error', 9000);
+          app.log('Could not open ' + rd.name + ' (' + other.kind + ')', [{ t: 'text', text: e.message || String(e) }]);
+        }
         continue;
       }
       importBytes(rd.name, rd.bytes, opts);

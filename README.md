@@ -16,6 +16,11 @@ and "Open with" entries.
 **Data**
 - Projects with folders of **workbooks** (several sheets each), **matrices**, **graphs** and **notes**; saved as one
   `.bplot` file. Undo and redo; unsaved work is recovered after a crash.
+- A **windowed workspace** like Origin's and QtiPlot's (not tabs): worksheets, graphs and matrices side by side, moved
+  and resized freely, minimized, maximized, cascaded or tiled; their places are saved with the project.
+- **Opens QtiPlot and Origin projects**: QtiPlot `.qti` and `.qti.gz` with tables, matrices, notes, folders and graphs;
+  Origin `.opj` (Origin 4 to 2022b) with workbooks, matrices, notes, folders and graphs; Origin `.opju` (2018 and
+  later) with the data of its workbooks and matrices. What could not be brought over is listed in the Results.
 - Columns with a **role** (X, Y, Z, X error, Y error, label), long name, units and comments, like Origin.
 - **Column formulas** (`B = (A - mean(A)) / sd(A)`), kept and recalculated when the data change; series and random
   numbers; sort, filter, transpose, stack and unstack; statistics on rows; normalisation.

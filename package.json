@@ -8,7 +8,7 @@
   "scripts": {
     "build": "python3 tools/build.py",
     "test": "for t in tests/test_*.js; do node \"$t\" || exit 1; done",
-    "test:browser": "node tests/browser_test.js && node tests/browser_more.js && node tests/browser_tauri_bridge_test.js",
+    "test:browser": "node tests/browser_test.js && node tests/browser_more.js && node tests/browser_tauri_bridge_test.js && node tests/browser_windows.js && node tests/browser_imports.js && node tests/browser_edge.js",
     "desktop": "python3 tools/build.py && cd desktop && npx @tauri-apps/cli@2 build"
   },
   "devDependencies": {

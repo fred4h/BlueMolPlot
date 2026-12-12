@@ -497,6 +497,7 @@
         if (!(await confirmDiscard())) return;
         try {
           const p = other.read();
+          fitToView(p);
           setProject(p, null);
           app.dirty = true; updateTitle();
           reportImport(rd.name, p);
@@ -510,6 +511,27 @@
       importBytes(rd.name, rd.bytes, opts);
     }
   };
+  /** Windows of another program's project keep their places, made for that program's screen: when they reach past this
+   *  workspace, they move closer together and shrink (not below a usable size) so that they fit. */
+  function fitToView(p) {
+    const v = $('view');
+    if (!v) return;
+    const W = v.clientWidth - 6, H = v.clientHeight - 6;
+    const open = p.windows.filter(w => w.geom && w.geom.open && w.geom.w > 0 && w.geom.state !== 'max');
+    if (!open.length || W < 300 || H < 200) return;
+    const right = Math.max(...open.map(w => w.geom.x + w.geom.w)), bottom = Math.max(...open.map(w => w.geom.y + w.geom.h));
+    const k = Math.min(1, W / right, H / bottom);
+    if (k >= 0.99) return;
+    for (const w of p.windows) {
+      const g = w.geom;
+      if (!g || !(g.w > 0)) continue;
+      g.x = Math.round(g.x * k); g.y = Math.round(g.y * k);
+      // not below a size where the window's content still shows (a graph's toolbar takes two rows)
+      const minW = w.kind === 'graph' ? 380 : 320, minH = w.kind === 'graph' ? 320 : 220;
+      g.w = Math.min(W, Math.max(minW, Math.round(g.w * k))); g.h = Math.min(H, Math.max(minH, Math.round(g.h * k)));
+      g.x = Math.max(0, Math.min(g.x, W - g.w)); g.y = Math.max(0, Math.min(g.y, H - g.h));
+    }
+  }
   /** Projects of other programs that open as a whole project: QtiPlot (.qti, .qti.gz) and Origin (.opj, .opju). */
   function foreignProject(name, bytes) {
     const unz = () => (BP.zip.isGzip(bytes) ? BP.zip.gunzip(bytes) : bytes);
@@ -521,7 +543,7 @@
   function reportImport(name, p) {
     const info = p.importInfo || {};
     const count = k => p.windows.filter(w => w.kind === k).length;
-    const parts = [['book', 'worksheet'], ['matrix', 'matrix'], ['graph', 'graph'], ['note', 'note']].map(([k, n]) => [count(k), n]).filter(x => x[0]).map(([c, n]) => c + ' ' + n + (c > 1 ? (n === 'matrix' ? 'es' : 's') : ''));
+    const parts = [['book', 'workbook', 'workbooks'], ['matrix', 'matrix', 'matrices'], ['graph', 'graph', 'graphs'], ['note', 'note', 'notes']].map(([k, one, more]) => [count(k), one, more]).filter(x => x[0]).map(([c, one, more]) => c + ' ' + (c > 1 ? more : one));
     const rows = [['Project', name], ['Made with', info.version || info.from || '?'], ['Opened', parts.join(', ') || 'nothing']];
     if (p.folders.length > 1) rows.push(['Folders', String(p.folders.length - 1)]);
     const blocks = [{ t: 'table', head: ['', ''], rows }];

@@ -591,7 +591,8 @@
       const lo = h.f64(o), hi = h.f64(o + 8), step = h.f64(o + 16);
       A.scale = SCALE[h.u8(scale)] || 'linear';
       if (isFinite(lo) && isFinite(hi) && hi !== lo && !(A.scale !== 'linear' && A.scale !== 'reciprocal' && Math.min(lo, hi) <= 0)) { A.auto = false; A.min = Math.min(lo, hi); A.max = Math.max(lo, hi); if (hi < lo) A.reverse = true; }
-      if (isFinite(step) && step > 0 && A.scale === 'linear') A.step = step;
+      // Origin's tick step, unless it makes more ticks than a layer drawn at BluePlot's sizes can label
+      if (isFinite(step) && step > 0 && A.scale === 'linear' && (A.auto || (A.max - A.min) / step <= 8)) A.step = step;
       const mn = h.u8(minor);
       if (mn > 0 && mn < 20) A.minor = Math.min(9, mn);
     };

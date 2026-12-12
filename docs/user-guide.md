@@ -5,22 +5,50 @@ BluePlot keeps your data, graphs and results together in a **project**. The wind
 | Part | What it is |
 |---|---|
 | **Project** (left) | The folders and windows of the project: workbooks ▦, graphs ⟋, matrices and notes. Click to open, double-click to rename, right-click for more, drag a window onto a folder to move it. |
-| **Tabs** (top) | The open windows. Closing a tab only hides the window; it stays in the project. |
-| **The window** (middle) | A worksheet, a graph, a matrix or notes. |
+| **The workspace** (middle) | The open windows — worksheets, graphs, matrices, notes — side by side, as in Origin and QtiPlot (see [Windows](#windows)). |
 | **Properties** (right) | The settings of what is selected: a column; a graph's page, layer, axes, plots and texts. Every change can be undone. The button at the top right hides the panel. |
 | **Results** (bottom) | The reports of fits, tests and other analyses, saved with the project. *Copy* puts them on the clipboard as text. |
 
 The status bar shows what happened last, the statistics of the selected cells (N, mean, SD, sum, minimum, maximum)
 and the values under the mouse in a graph.
 
+## Windows
+
+Every workbook, graph, matrix and note opens in a window of its own inside the workspace, so that a worksheet and its
+graph can be seen at once.
+
+- Drag a window by its title bar; resize it from any edge or corner. Clicking a window brings it to the front.
+- The buttons of the title bar **minimize** (the window becomes a small bar at the bottom), **maximize** (it fills the
+  workspace; double-click the title bar for the same) and **close** it. Closing only hides a window: it stays in the
+  project, and a click in the project explorer opens it again. Deleting is in the right-click menu.
+- **Window › Cascade** and **Tile** arrange the open windows; *Arrange minimized* lines up the small bars;
+  *Minimize all*, *Hide all* and *Show all*; Ctrl+Tab goes to the next window, Ctrl+W hides the active one. The
+  bottom of the Window menu lists the open windows.
+- The places, sizes and states of the windows are saved with the project, and undo keeps them.
+
 ## Projects and files
 
-- **File › Open** (Ctrl+O) opens a project (`.bplot`) or imports data files; you can also drop files on the window.
-  In the desktop app, double-clicking a `.bplot` file opens it in BluePlot.
+- **File › Open** (Ctrl+O) opens a project (`.bplot`, or a QtiPlot or Origin project) or imports data files; you can
+  also drop files on the window. In the desktop app, double-clicking a `.bplot` file opens it in BluePlot.
 - **File › Save project** (Ctrl+S) writes one `.bplot` file (compressed JSON) with all data, graphs and results.
   *Save project as* asks for a new name.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change: data, graph settings, moving a legend.
 - If BluePlot closes with unsaved changes, it offers to restore them the next time it starts.
+
+### Opening QtiPlot and Origin projects
+
+**File › Open** also opens whole projects of QtiPlot and Origin; what came over, and what did not, is written in the
+Results. The original file is never changed: *Save project* writes a BluePlot `.bplot`.
+
+| Project | What is opened |
+|---|---|
+| QtiPlot `.qti`, `.qti.gz` (0.7 to 0.9.8, and QtiPlot 1.x text projects) | Tables (column roles, types, dates, comments and formulas), matrices, notes, the folders, the results log and graphs: layers, curves with their colours, lines and symbols, error bars, function curves, colour maps and contours of matrices, axis titles, scales and ranges, legends, text and arrows, and the place of every window. |
+| Origin `.opj` (Origin 4 to Origin 2022b) | Workbooks with all their sheets, the columns' long names, units, comments, roles and formulas, matrices (with their X and Y ranges), notes, the results log, the folders (the windows of the active folder open, as in Origin) and graphs: layers (two layers on the same place become one layer with a right Y axis), curves with their colours, lines and symbols, error bars, function curves, colour maps, axis titles, scales and ranges, grids, legends, text and arrows. |
+| Origin `.opju` (Origin 2018 and later) | The workbooks and matrices **with their data** — numbers, text and missing values. The column long names and units, graphs, notes and folders of `.opju` files are not read yet. To get them: in Origin 2018 to 2022b, or in the free *Origin Viewer*, use *File › Save Project As* with the `.opj` type, and open that file. |
+
+Formulas of QtiPlot and Origin columns are kept in the column's comments (they are written in each program's own
+language); plot types BluePlot does not have, pictures and analysis report sheets are listed in the Results as not
+imported.
 
 ### Importing data
 
@@ -195,7 +223,7 @@ data, but makes flat spots around each point).
 ## Keyboard
 
 F1 shows the full list. The most used: Ctrl+N new worksheet, Ctrl+O open, Ctrl+S save, Ctrl+Z / Ctrl+Y undo and
-redo, Ctrl+E export, Ctrl+R rescale, Ctrl+W close the tab, Ctrl+Tab next tab; in worksheets the arrows, Enter, Tab,
+redo, Ctrl+E export, Ctrl+R rescale, Ctrl+W hide the window, Ctrl+Tab next window; in worksheets the arrows, Enter, Tab,
 Delete, Ctrl+C, Ctrl+V, Ctrl+D (fill down) and Ctrl+A; in graphs V, Z, H, R, T, A, L and Delete.
 
 ## Updates (the desktop app)

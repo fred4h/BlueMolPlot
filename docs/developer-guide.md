@@ -29,7 +29,10 @@ single-file build and in Node.js for the tests.
 | `props.js` | `props` | The properties panel |
 | `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs |
 | `examples.js` | `examples` | The example projects |
-| `app.js` | `app` | Project, windows and tabs, explorer, menus, shortcuts, undo, files, results log |
+| `workspace.js` | `Workspace` | The windowed workspace (MDI): frames, moving, resizing, states, stacking, cascade and tile |
+| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`) to BluePlot projects |
+| `origin.js` | `origin` | Origin projects (`.opj`, and the datasets of `.opju`) to BluePlot projects; see below |
+| `app.js` | `app` | Project, windows, explorer, menus, shortcuts, undo, files, results log |
 
 Graph coordinates are in points (1/72 inch); a page is `width × height` millimetres. A plot refers to its columns by
 ids (`{book, sheet, col}`), so renaming or moving a column keeps the graph. Every change goes through
@@ -38,15 +41,37 @@ ids (`{book, sheet, col}`), so renaming or moving a column keeps the graph. Ever
 Text from projects (names, titles, results) is always inserted as text, never as HTML. The results log stores
 structured blocks (tables, key–value rows, text), not markup.
 
+## Origin's file formats
+
+Origin does not publish its file formats. `origin.js` is an independent reader written from the descriptions of the
+`.opj` layout that the [liborigin](https://sourceforge.net/projects/liborigin/) project has gathered (record framing,
+offsets and codes; no code is shared, so BluePlot stays MIT-licensed) and, for `.opju`, from looking at sample files:
+
+- `.opj`: records of a 4-byte size, "\n", the bytes and "\n". The datasets come first (columns are named
+  `Book_Column` or `Book_Column@sheet`; matrices and functions have no "_"), then the windows with their layers,
+  annotations (titles, legends, texts, lines), curves (for worksheets: the columns' roles, formats and
+  "long name\r\nunits\r\ncomments"), axis records, then parameters, notes and the project tree.
+- `.opju`: the same records, written more compactly. Headers are compressed by runs of zero bytes; data are runs of
+  repeated values and runs of distinct values; doubles in the latter are compressed with FPC (Burtscher and
+  Ratanaworabhan, 2009: FCM and DFCM hash predictors, 4-bit codes, XOR residuals), text cells are indexes into an
+  LZ4-compressed string table. Only the datasets are read; each one is checked (row counts, lengths) and skipped with
+  a warning if it does not decode exactly.
+
+`tests/test_origin.js` writes its own small `.opj` and `.opju` files record by record (with an FPC encoder), so the
+tests need no third-party projects; those files are also the fixtures of `tests/browser_imports.js`.
+
 ## Tests
 
 ```bash
-for t in tests/test_*.js; do node "$t"; done   # formula, data, io, stats, fit, signal, graph
+for t in tests/test_*.js; do node "$t"; done   # formula, data, io, stats, fit, signal, graph, qtiplot, origin
 node tests/browser_test.js                     # the interface in Chromium (Playwright); OUT=dir for screenshots
 node tests/browser_more.js                     # every menu action, dialog, plot type and export once; VERBOSE=1 to trace
 PAGE=file://$PWD/dist/BluePlot.html node tests/browser_test.js   # the same on the single-file build
 node tests/browser_tauri_bridge_test.js        # the desktop side of the page with a stand-in for Tauri: documents,
                                                # dialogs, saving, the updater (every case) and the self-test script
+node tests/browser_windows.js                  # the windowed workspace: move, resize, states, Window menu, places saved
+node tests/browser_imports.js                  # opening QtiPlot and Origin projects through File › Open
+node tests/browser_edge.js                     # every plot type and analysis on awkward data, long undo runs, odd files
 ```
 
 The statistics, fitting and signal tests compare with values computed by SciPy and NumPy, written once by

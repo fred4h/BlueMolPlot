@@ -5,6 +5,10 @@
 The first version.
 
 - Projects with folders of workbooks, matrices, graphs and notes; undo and redo; crash recovery.
+- A windowed workspace like Origin's and QtiPlot's: windows that move, resize, minimize, maximize, cascade and tile,
+  with their places saved in the project; a Window menu and Ctrl+Tab.
+- Opens QtiPlot projects (`.qti`, `.qti.gz`) and Origin projects (`.opj` from Origin 4 to 2022b with their graphs;
+  the data of `.opju` projects from Origin 2018 and later), with a report of what was not imported.
 - Worksheets with column roles, long names, units, comments, kept formulas, copy and paste, data tools; matrices
   from formulas or from scattered X, Y, Z points (local plane fits or inverse-distance weighting).
 - Import of text tables, Excel, OpenDocument, JSON, GROMACS xvg, Amber mdout, NAMD and cpptraj files; export to

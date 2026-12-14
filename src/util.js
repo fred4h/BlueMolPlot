@@ -27,18 +27,23 @@
   /** Text to a number: plain and exponent forms, a decimal comma when `comma` is true, thousands separators
    *  ("1,234.5", "1 234,5"), and the usual words for missing values (NaN, --, NA, null) to NaN. Returns NaN when the
    *  text is not a number. */
+  /** The usual words and marks for a missing value in data files and spreadsheets (NA, N/A, NaN, null, --, #N/A…). */
+  const MISSING = /^(nan|na|n\/a|--|-|null|none|missing|#n\/a|#na|\?)$/i;
+  const isMissing = s => typeof s === 'string' && MISSING.test(s.trim());
   function parseNum(s, comma) {
     if (typeof s === 'number') return s;
     if (s === null || s === undefined) return NaN;
     let t = String(s).trim();
     if (!t) return NaN;
-    if (/^(nan|na|n\/a|--|-|null|none|missing|inf(inity)?|-inf(inity)?|\+inf(inity)?)$/i.test(t)) {
+    if (MISSING.test(t)) return NaN;
+    if (/^(inf(inity)?|-inf(inity)?|\+inf(inity)?)$/i.test(t)) {
       if (/^\+?inf/i.test(t)) return Infinity;
       if (/^-inf/i.test(t)) return -Infinity;
       return NaN;
     }
-    if (comma) t = t.replace(/[\s.](?=\d{3}(\D|$))/g, '').replace(',', '.');
+    if (comma) t = t.replace(/[\s.\u00a0\u202f](?=\d{3}(\D|$))/g, '').replace(',', '.');
     else if (/^[+-]?\d{1,3}(,\d{3})+(\.\d*)?([eE][+-]?\d+)?$/.test(t)) t = t.replace(/,/g, '');
+    else if (/^[+-]?\d{1,3}([ \u00a0\u202f]\d{3})+(\.\d*)?([eE][+-]?\d+)?$/.test(t)) t = t.replace(/[ \u00a0\u202f]/g, '');   // 1 234 567.8 (SI groups)
     t = t.replace(/^\+/, '').replace(/[dD]([+-]?\d+)$/, 'e$1');   // Fortran 1.0D-03
     if (!/^-?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return NaN;
     return Number(t);
@@ -75,11 +80,29 @@
     if (m) return [+m[1], +m[2], +m[3]].map(v => clamp(Math.round(v), 0, 255));
     return null;
   }
-  const hex = c => { const v = rgb(c); return v ? '#' + v.map(x => clamp(Math.round(x), 0, 255).toString(16).padStart(2, '0')).join('') : 'none'; };
-  /** Mix two colours: t = 0 gives a, 1 gives b. */
-  const mix = (a, b, t) => { const p = rgb(a) || [0, 0, 0], q = rgb(b) || [0, 0, 0]; return hex(p.map((v, i) => v + (q[i] - v) * t)); };
+  const byte = x => (x === x ? clamp(Math.round(x), 0, 255) : 0).toString(16).padStart(2, '0');   // NaN gives 00, not "NaN"
+  const hex = c => { const v = rgb(c); return v ? '#' + v.map(byte).join('') : 'none'; };
+  /** The opacity of a colour (0-1): '#rrggbbaa' and 'rgba(…, a)' have one, other colours are opaque. */
+  function alphaOf(c) {
+    const s = String(c || '').trim().toLowerCase();
+    let m = /^#[0-9a-f]{6}([0-9a-f]{2})$/.exec(s);
+    if (m) return parseInt(m[1], 16) / 255;
+    m = /^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+%?)\s*\)$/.exec(s);
+    if (m) return clamp(m[1].endsWith('%') ? parseFloat(m[1]) / 100 : +m[1], 0, 1);
+    return 1;
+  }
+  /** Mix two colours: t = 0 gives a, 1 gives b (a t that is not a number gives a). A colour with an opacity keeps
+   *  it ('#rrggbbaa'): shading a half-transparent fill towards black leaves it half transparent; two such colours
+   *  mix their opacities too. */
+  const mix = (a, b, t) => {
+    if (!(t === t)) t = 0;
+    const p = rgb(a) || [0, 0, 0], q = rgb(b) || [0, 0, 0], pa = alphaOf(a), qa = alphaOf(b);
+    const out = hex(p.map((v, i) => v + (q[i] - v) * t));
+    if (pa === 1 && qa === 1) return out;
+    return out + byte(255 * (pa < 1 && qa < 1 ? pa + (qa - pa) * t : Math.min(pa, qa)));
+  };
   /** Relative luminance (0-1) for choosing readable text on a colour. */
   const luminance = c => { const v = (rgb(c) || [0, 0, 0]).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
 
-  BP.util = { isNum, esc, clamp, uid, fmt, parseNum, debounce, clone, extent, finite, safeFile, colLetter, letterIndex, rgb, hex, mix, luminance };
+  BP.util = { isNum, esc, clamp, uid, fmt, parseNum, isMissing, debounce, clone, extent, finite, safeFile, colLetter, letterIndex, rgb, hex, mix, alphaOf, luminance };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

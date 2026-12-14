@@ -80,4 +80,71 @@ check('two Gaussian peaks', near(mp.peaks[0].center, 30, 1e-6) && near(mp.peaks[
 check('peak areas', near(mp.peaks[0].area, 3 * 2 * Math.sqrt(2 * Math.PI), 1e-6), mp.peaks[0].area);
 const lz = F.fitPeaks(px, px.map(v => 1 + 4 / (1 + ((v - 50) / 1.5) ** 2)), [{ x: 49.5, height: 3, width: 4 }], { shape: 'pvoigt' });
 check('pseudo-Voigt on a Lorentzian', near(lz.peaks[0].center, 50, 1e-6) && near(lz.p[lz.params.indexOf('m1')], 1, 1e-4) && near(lz.peaks[0].area, 4 * Math.PI * 1.5, 1e-4), lz.peaks);
+// ---- fixes from the December 2026 bug hunt (references: SciPy 1.18 curve_fit with bounds, method 'trf')
+{
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  const xs = Array.from({ length: 21 }, (_, i) => i * 0.5), ys = xs.map(x => 1 + 5 * Math.exp(-x / 2) + 0.3 * rnd());
+  const xg = Array.from({ length: 41 }, (_, i) => i / 4 - 5), yg = xg.map(x => 0.5 + 3 * Math.exp(-x * x / 2) + 0.05 * rnd());
+  // bounded Levenberg-Marquardt reaches the bounded optimum (it used to stop at rss 6.62 and 4.83)
+  const b1 = F.nonlinear('exp1dec', xs, ys, { bounds: { t1: [-Infinity, 1] } });
+  check('bounded exponential decay: the optimum', near(b1.rss, 3.8580246954067183, 1e-7) && near(b1.p[0], 1.45420196, 1e-6) && b1.p[2] === 1 && b1.converged, [b1.p, b1.rss]);
+  const b2 = F.nonlinear('gauss', xg, yg, { bounds: { A: [-Infinity, 2] } });
+  check('bounded Gaussian: the optimum', near(b2.rss, 4.421547962166058, 1e-7) && b2.p[1] === 2, [b2.p, b2.rss]);
+  const b3 = F.nonlinear('line', [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], { bounds: { b: [0, 10] } });
+  check('bounded line: slope held at 0, intercept the mean', b3.p[1] === 0 && near(b3.p[0], 3, 1e-9) && near(b3.r2, 0, 1e-9), b3.p);
+  // fixed parameters keep their value; inverted bounds are an error
+  const fx = F.nonlinear('exp1dec', xs, ys, { p0: { y0: 0.5, A1: 5, t1: 2 }, fixed: { y0: true }, bounds: { y0: [2, 3] } });
+  check('a fixed parameter is not moved by its bounds', fx.p[0] === 0.5, fx.p);
+  throws('inverted bounds', () => F.nonlinear('exp1dec', xs, ys, { bounds: { t1: [5, 1] } }), /above its upper bound/);
+  // polynomials far from x = 0
+  const xp = Array.from({ length: 11 }, (_, i) => 1e5 + i), yp = xp.map(x => { const t = x - 1e5; return 1 + 2 * t - 0.5 * t * t + 0.1 * t * t * t; });
+  const pp = F.polynomial(xp, yp, 3);
+  check('cubic at x near 1e5 fits exactly', pp.rss < 1e-18 && pp.fitted.every((v, i) => Math.abs(v - yp[i]) < 1e-9) && near(pp.f(1e5 + 5.5), yp[5] + (yp[6] - yp[5]) * 0 + (1 + 2 * 5.5 - 0.5 * 30.25 + 0.1 * 166.375) - yp[5], 1e-9), pp.rss);
+  const fwv = BP.formula.makeFunction(F.formulaWithValues(pp), ['x']);
+  check('its formula with values evaluates exactly too', xp.every((x, i) => Math.abs(fwv({ x }) - yp[i]) < 1e-8), F.formulaWithValues(pp));
+  const pn = F.polynomial(xp, yp.map(v => v + 0.01 * rnd()), 3), bn = F.bands(pn, [1e5 + 5]), bc = F.bands(F.polynomial(xp.map(v => v - 1e5), pn.y, 3), [5]);
+  check('confidence band far from 0 = the same band near 0', near(bn.confHi[0] - bn.y[0], bc.confHi[0] - bc.y[0], 1e-6), [bn.confHi[0] - bn.y[0], bc.confHi[0] - bc.y[0]]);
+  // rank-deficient lines and polynomials are errors (not a slope of 0 with no error)
+  throws('line through equal x values', () => F.linear([2, 2, 2, 2], [1, 2, 3, 4]), /slope of a line is undefined/);
+  throws('cubic through 3 distinct x values', () => F.polynomial([1, 1, 2, 2, 3, 3], [1, 2, 3, 4, 5, 6], 3), /4 different x values/);
+  check('line with x in tiny units', near(F.linear([1e-13, 2e-13, 3e-13, 4e-13], [3, 5, 7, 9]).p[1], 2e13, 1e-9));
+  // AICc and BIC do not depend on the scale of relative weights
+  const xw = [1, 2, 3, 4, 5, 6], yw = [2.1, 3.9, 6.2, 7.8, 10.1, 12.2], ww = [1, 2, 1, 2, 1, 2];
+  const w1 = F.linear(xw, yw, { w: ww }), w100 = F.linear(xw, yw, { w: ww.map(v => v * 100) });
+  check('AICc and BIC unchanged when every weight is ×100', near(w1.aic, w100.aic, 1e-9) && near(w1.bic, w100.bic, 1e-9), [w1.aic, w100.aic]);
+  check('unweighted AICc unchanged (n·ln(RSS/n) + 2K + correction)', near(F.linear(xw, yw).aic, 6 * Math.log(F.linear(xw, yw).rss / 6) + 6 + 2 * 3 * 4 / 2, 1e-12));
+  // prediction band with known errors: the variance of a new point is σ², not the reduced χ²
+  const ks = F.linear(xw, yw, { w: xw.map(() => 100), absoluteSigma: true }), kb = F.bands(ks, [3.5]), tq = BP.stats.qt(0.975, 4), cv = ((kb.confHi[0] - kb.y[0]) / tq) ** 2;
+  check('prediction band with known σ = 0.1', near(kb.predHi[0] - kb.y[0], tq * Math.sqrt(cv + 0.01), 1e-9), kb.predHi[0] - kb.y[0]);
+  // absolute σ reaches multiple regression and peak fits
+  const x2 = xw.map(v => v * v % 7), ma = F.multiple([xw, x2], yw, { w: xw.map(() => 100), absoluteSigma: true }), mr = F.multiple([xw, x2], yw, { w: xw.map(() => 100) });
+  check('multiple regression honours absolute σ', near(ma.se[1] / mr.se[1], Math.sqrt(1 / mr.s2), 1e-9), [ma.se, mr.se]);
+  const pkx = Array.from({ length: 81 }, (_, i) => i / 4), pky = pkx.map(v => 1 + 5 * Math.exp(-((v - 10) ** 2) / 2) + 0.05 * rnd());
+  const pa = F.fitPeaks(pkx, pky, [{ x: 10, height: 5, width: 2.4 }], { w: pkx.map(() => 400), absoluteSigma: true }), pr = F.fitPeaks(pkx, pky, [{ x: 10, height: 5, width: 2.4 }], { w: pkx.map(() => 400) });
+  check('peak fits honour absolute σ', near(pa.peaks[0].seCenter / pr.peaks[0].seCenter, Math.sqrt(1 / pr.s2), 1e-6), [pa.peaks[0].seCenter, pr.peaks[0].seCenter]);
+  // starting values for dips and for a few points
+  const xl = Array.from({ length: 61 }, (_, i) => i / 6 - 5), yl = xl.map(x => 10 - 14 / (1 + (x / 0.8) ** 2) + 0.1 * rnd());
+  const dip = F.nonlinear('lorentz', xl, yl);
+  check('Lorentzian dip fits', dip.r2 > 0.999 && near(dip.p[1], -14, 0.01) && near(Math.abs(dip.p[3]), 0.8, 0.01), [dip.p, dip.r2]);
+  const g5 = F.nonlinear('gauss', [-2, -1, 0, 1, 2], [-2, -1, 0, 1, 2].map(x => 1 + 4 * Math.exp(-x * x / (2 * 0.7 * 0.7))));
+  check('Gaussian on 5 points fits', g5.r2 > 0.999999 && near(Math.abs(g5.p[3]), 0.7, 1e-6), g5.p);
+  // F is not negative; finding X on a flat curve; comparing fits of different data; bands of a multiple regression
+  const worse = F.nonlinear('line', [1, 2, 3, 4], [1, 2, 3, 4], { p0: { a: 100, b: 1 }, fixed: { a: true } });
+  check('no F test for a fit worse than the mean', worse.r2 < 0 && worse.F === undefined, [worse.r2, worse.F]);
+  const flat = F.nonlinear({ formula: 'a + 0*x', params: ['a'] }, [1, 2, 3, 4], [2, 2, 2, 2]);
+  throws('finding X where the curve is flat at that Y', () => F.findX(flat, 2), /everywhere/);
+  check('finding X still works', near(F.findX(F.linear([0, 1, 2, 3], [1, 3, 5, 7]), 4)[0], 1.5, 1e-9));
+  throws('comparing fits of different data', () => F.compare(F.linear([1, 2, 3, 4], [1, 2, 3, 5]), F.polynomial([1, 2, 3, 4, 5, 6], [1, 4, 9, 16, 25, 37], 2)), /same data/);
+  check('comparing fits of the same data', F.compare(F.linear(xw, yw), F.polynomial(xw, yw, 2)).simpler === 'Linear');
+  throws('bands of a multiple regression', () => F.bands(F.multiple([xw, x2], yw), [1, 2]), /one x/);
+  // missing cells are not 0 or 1
+  check('null, true and empty text are missing values', F.linear([1, 2, 3, 4, null, true, ''], [3, 5, 7, 9, 400, 300, 200]).p.every((v, i) => near(v, [1, 2][i], 1e-12)));
+  // invalid orders and shapes are errors
+  throws('polynomial of order 20', () => F.polynomial(xs, ys, 20), /from 1 to 12/);
+  throws('peak shape banana', () => F.fitPeaks(xg, yg, [{ x: 0, height: 3, width: 2 }], { shape: 'banana' }), /Unknown peak shape/);
+  // large data: no spread into Math.max
+  const big = Array.from({ length: 200000 }, (_, i) => i);
+  check('polynomial of 200 000 points', near(F.polynomial(big, big, 1).p[1], 1, 1e-12));
+}
 done('fit');

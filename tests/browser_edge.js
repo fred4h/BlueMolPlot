@@ -162,6 +162,39 @@ const check = (name, ok, detail) => { if (process.env.VERBOSE) console.log(name 
   check('odd files are refused or read without errors', errors.length === e0, newErrors(e0));
   check('the project survives odd files', await ev(() => BP.app.project.windows.some(w => w.name === 'Edge')));
 
+  // ---- dialogs on data they can only partly use, and damaged files (fixes from the December 2026 bug hunt)
+  async function runDialog(action, colName, fill) {
+    await clearToast();
+    await ev(n => { const b = BP.app.project.windows.find(w => w.name === 'Edge'); b.activeSheet = 0; BP.app.showWindow(b.id); const v = BP.app.activeView(); v.selectColumns([v.sheet().columns.find(c => c.name === n).id]); }, colName);
+    await ev(n => { BP.app.run(n); }, action);
+    await page.waitForTimeout(150);
+    if (fill) await fill();
+    if (await ev(() => document.getElementById('dlg').open)) { await page.click('#dlg .dlg-foot .btn.primary'); await page.waitForTimeout(250); }
+    if (await ev(() => document.getElementById('dlg').open)) { const m = await ev(() => (document.querySelector('#dlg .dlg-err:not(.hidden)') || {}).textContent || 'still open'); await ev(() => document.getElementById('dlg').close()); return 'dialog: ' + m; }
+    return '';
+  }
+  const lastLog = () => ev(() => JSON.stringify(BP.app.project.log[BP.app.project.log.length - 1] || null));
+  {
+    const e1 = errors.length;
+    const r1 = await runDialog('distFit', 'Neg');   // no lognormal, Weibull or gamma fit is possible
+    const l1 = await lastLog();
+    check('distribution fits of negative values: each impossible fit says why', !r1 && /Normal/.test(l1) && /zero or below cannot come from the Lognormal/.test(l1) && /Gamma/.test(l1) && errors.length === e1, [r1, l1.slice(0, 300)]);
+    const r2 = await runDialog('frequency', 'X', async () => {
+      await page.fill('#dlg .ff:has(label:text("From")) input', '2');
+      await page.fill('#dlg .ff:has(label:text("To")) input', '4');
+    });
+    const l2 = await lastLog();
+    check('frequency counts note the values outside their range', !r2 && /1 value below 2/.test(l2) && /2 values above 4/.test(l2) && errors.length === e1, [r2, l2.slice(0, 300)]);
+    // a damaged xlsx (a flipped byte) and a gzip project cut short are refused with a message
+    const okX = await ev(() => { const z = BP.zip.writeZip([{ name: 'a.txt', data: 'abcdefgh', store: true }]); z[35] ^= 1; try { BP.zip.readZip(z).get('a.txt'); return 'read'; } catch (e) { return e.message; } });
+    check('a damaged archive is refused', /checksum/.test(okX), okX);
+    const gz = await ev(() => Array.from(BP.zip.gzip(new TextEncoder().encode(BP.data.serialize(BP.app.project)))));
+    await clearToast();
+    await ev(async b => { BP.app.dirty = false; await BP.app.openFiles([new File([new Uint8Array(b.slice(0, b.length - 6))], 'cut.bplot')]); }, gz);
+    await page.waitForTimeout(200);
+    check('a project file cut short is refused with a message', /error/.test(await toast()) && errors.length === e1 && await ev(() => BP.app.project.windows.some(w => w.name === 'Edge')), [await toast(), newErrors(e1)]);
+  }
+
   // ---- a small window: the workspace keeps every title bar reachable
   await page.setViewportSize({ width: 760, height: 520 });
   await page.waitForTimeout(300);

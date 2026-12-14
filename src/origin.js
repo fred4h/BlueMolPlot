@@ -87,6 +87,8 @@
     const ctx = { head, unicode: /^CPYUA/.test(head), version: 0, datasets: [], books: new Map(), matrices: new Map(), windows: [], notes: [], log: '', tree: null, warnings: [], skipped: {}, partial: '' };
     if (ctx.unicode) readOpju(ctx, u8); else readOpj(ctx, u8);
     if (!ctx.datasets.length && !ctx.windows.length && !ctx.notes.length) throw new Error(ctx.partial ? 'Nothing could be read from this Origin project (' + ctx.partial + ').' : 'This Origin project is empty.');
+    // a file read only in part (cut short, damaged) always says so
+    if (ctx.partial && !ctx.warnings.some(w => w.includes(ctx.partial))) ctx.warnings.push('Part of this project could not be read: ' + ctx.partial + '. What came before it was opened.');
     return build(ctx, name);
   }
   const skip = (ctx, what, n) => { ctx.skipped[what] = (ctx.skipped[what] || 0) + (n || 1); };
@@ -117,7 +119,7 @@
       }
     } catch (e) { ctx.partial = 'the data could only be read in part: ' + e.message; return; }
     // windows (worksheets, matrices, graphs), then parameters, notes, the project tree
-    const sections = [['windows', () => readWindows(ctx, r)], ['parameters', () => readParameters(r)], ['notes', () => { if (r.left() > 0) readNotes(ctx, r); }], ['folders', () => { if (r.left() > 0) ctx.tree = readTree(r); }]];
+    const sections = [['windows', () => { readWindows(ctx, r); fixNames(ctx); }], ['parameters', () => readParameters(r)], ['notes', () => { if (r.left() > 0) readNotes(ctx, r); }], ['folders', () => { if (r.left() > 0) ctx.tree = readTree(r); }]];
     for (const [what, fn] of sections) {
       try { fn(); } catch (e) { ctx.partial = 'the ' + what + ' could not be read (' + e.message + ')'; ctx.warnings.push('Part of this project could not be read: ' + ctx.partial + '. What came before it was opened.'); return; }
     }
@@ -150,6 +152,32 @@
       if (!ctx.matrices.has(mname)) ctx.matrices.set(mname, { name: mname, sheets: [] });
       ctx.matrices.get(mname).sheets.push(ds);
     }
+  }
+  /** Dataset names are Book_Column, split at the last "_" as liborigin does (Origin's short names have none). When the
+   *  windows tell otherwise (a book "B_x", a column "my_col", a matrix "M_1"), the datasets move where they belong. */
+  function fixNames(ctx) {
+    const names = new Set(ctx.windows.map(w => w.name));
+    const unlink = ds => {
+      if (ds.kind === 'column') { const b = ctx.books.get(ds.book), a = b && b.sheets.get(ds.sheet); if (a) { a.splice(a.indexOf(ds), 1); if (!a.length) b.sheets.delete(ds.sheet); if (!b.sheets.size) ctx.books.delete(ds.book); } }
+      else if (ds.kind === 'matrix') { const m = ctx.matrices.get(ds.matrix); if (m) { m.sheets.splice(m.sheets.indexOf(ds), 1); if (!m.sheets.length) ctx.matrices.delete(ds.matrix); } }
+    };
+    let moved = 0;
+    for (const ds of ctx.datasets) {
+      if (ds.kind !== 'column' && ds.kind !== 'matrix') continue;
+      if ((ds.kind === 'column' && names.has(ds.book)) || (ds.kind === 'matrix' && names.has(ds.matrix))) continue;
+      const at = /@(\d+)$/.exec(ds.name), base = at ? ds.name.slice(0, at.index) : ds.name, sheet = at ? Math.max(1, +at[1]) : 1;
+      if (ds.kind === 'column' && names.has(base)) {   // a matrix window with "_" in its name
+        unlink(ds);
+        Object.assign(ds, { kind: 'matrix', matrix: base, sheet, values: ds.values.map(v => (typeof v === 'number' ? v : NaN)) });
+        if (!ctx.matrices.has(base)) ctx.matrices.set(base, { name: base, sheets: [] });
+        ctx.matrices.get(base).sheets.push(ds); moved++;
+        continue;
+      }
+      let best = null;   // the longest window name followed by "_"
+      for (const n of names) if (ds.name.startsWith(n + '_') && ds.name.length > n.length + 1 && (!best || n.length > best.length)) best = n;
+      if (best) { unlink(ds); Object.assign(ds, { kind: 'column', book: best, col: base.slice(best.length + 1), sheet }); addToBook(ctx, ds); moved++; }
+    }
+    if (moved) for (const w of ctx.windows) if (w.kind !== 'book' || !ctx.books.has(w.name)) w.kind = ctx.books.has(w.name) ? 'book' : ctx.matrices.has(w.name) ? 'matrix' : 'graph';
   }
   function addToBook(ctx, ds) {
     if (!ctx.books.has(ds.book)) ctx.books.set(ds.book, { name: ds.book, sheets: new Map() });

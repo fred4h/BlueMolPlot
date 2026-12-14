@@ -152,4 +152,88 @@ check('graph survives save/load', gback && G.toSVG(back, gback).length > 1000);
   const lo = Math.min(...xs), hi = Math.max(...xs), hr = T.TYPES.heatmap.range(d, { style: { gridN: 11 } });
   check('heat map range from the plot grid', Math.abs(hr.x[0] - (lo - (hi - lo) / 10 / 2)) < 1e-12 && Math.abs(hr.x[1] - (hi + (hi - lo) / 10 / 2)) < 1e-12, hr);
 }
+// ---- fixes from the December 2026 bug hunt
+{
+  const U = BP.util, T = BP.plottypes;
+  const graphOf = (cols, type, opts) => {
+    const q = D.newProject('T'), b = D.newBook(q, { name: 'B', ncols: 0 }), s0 = b.sheets[0], cs = cols.map(c => D.addColumn(s0, c));
+    const g = M.plotColumns(q, { book: b.id, sheet: s0.id, cols: cs.map(c => c.id) }, type, opts);
+    return { q, g, L: g.layers[0] };
+  };
+  const drawn = (o, k) => { const info = G.render(o.q, o.g, BP.draw.svgPainter(600, 400), {}), A = info.layers[0].axes[k]; return { lo: A.min, hi: A.max, reversed: k === 'x' ? A.p0 > A.p1 : A.p0 < A.p1, notes: info.layers[0].notes || [] }; };
+  // log and reciprocal axes
+  const l1 = graphOf([{ role: 'X', data: [1, 2, 3, 4] }, { data: [-5, 1e-6, 1, 100] }], 'scatter');
+  l1.L.axes.y.scale = 'log10';
+  check('a log axis starts at the smallest value above zero', drawn(l1, 'y').lo === 1e-6 && drawn(l1, 'y').hi === 100, drawn(l1, 'y'));
+  const l2 = graphOf([{ role: 'X', data: [1, 2, 3] }, { data: [-5, -2, -1] }], 'scatter');
+  l2.L.axes.y.scale = 'log10';
+  check('a log axis without values above zero says so on screen', /No values above zero/.test(drawn(l2, 'y').notes.join()) && !/No values above zero/.test(G.toSVG(l2.q, l2.g)));
+  const l3 = graphOf([{ role: 'X', data: [1, 2, 3, 4] }, { data: [-2, 1, 2, 4] }], 'scatter');
+  l3.L.axes.y.scale = 'reciprocal';
+  check('a reciprocal axis stays on one side of zero', drawn(l3, 'y').lo === 1 && drawn(l3, 'y').hi === 4, drawn(l3, 'y'));
+  // fixed limits
+  const f1 = graphOf([{ role: 'X', data: [1, 2, 3] }, { data: [1, 2, 3] }], 'scatter');
+  Object.assign(f1.L.axes.y, { auto: false, min: 10, max: 0 });
+  check('fixed limits from 10 to 0 turn the axis round', drawn(f1, 'y').lo === 0 && drawn(f1, 'y').hi === 10 && drawn(f1, 'y').reversed, drawn(f1, 'y'));
+  Object.assign(f1.L.axes.y, { min: 5, max: 5 });
+  check('equal fixed limits are widened around the value', drawn(f1, 'y').lo === 4.5 && drawn(f1, 'y').hi === 5.5);
+  const f2 = graphOf([{ role: 'X', data: [1, 2, 3] }, { data: [1, 10, 100] }], 'scatter');
+  Object.assign(f2.L.axes.y, { auto: false, min: 0, max: 100, scale: 'log10' });
+  check('a fixed log axis from 0 starts at the data and draws every point', drawn(f2, 'y').lo === 1 && (G.toSVG(f2.q, f2.g).match(/<circle/g) || []).length === 3);
+  // tick values and labels
+  const lab = (lo, hi, step, n) => { const tv = G.tickValues(lo, hi, 'linear', step, 0, n || 5); return tv.majors.map(v => G.tickLabel(v, { format: 'auto' }, tv.step)).join(' '); };
+  check('labels for steps of 2.5, 0.25 and 0.15', lab(0, 10, 2.5) === '0 2.5 5 7.5 10' && lab(0, 1, 0.25) === '0 0.25 0.5 0.75 1' && lab(0, 0.6, 0.15) === '0 0.15 0.3 0.45 0.6', [lab(0, 10, 2.5), lab(0, 1, 0.25), lab(0, 0.6, 0.15)]);
+  const big = G.tickValues(1e15, 1e15 + 10, 'linear', 0, 0, 5);
+  check('ticks at 10^15 + 0…10 stay apart', new Set(big.majors).size === big.majors.length && big.majors.length >= 5 && new Set(big.majors.map(v => G.tickLabel(v, { format: 'auto' }, big.step))).size === big.majors.length, big.majors);
+  check('a range of one value has one tick', G.tickValues(5, 5, 'linear', 0, 0, 5).majors.join() === '5');
+  check('too fine a step gives a multiple of it', (() => { const tv = G.tickValues(0, 10, 'linear', 0.003, 0, 5); return tv.majors.length <= 201 && Math.abs(tv.step / 0.003 - Math.round(tv.step / 0.003)) < 1e-9; })());
+  check('0.1 steps without floating noise', G.tickValues(0, 1, 'linear', 0.1, 0, 5).majors.join() === '0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1');
+  // dates
+  const yrs = G.dateTicks(Date.UTC(1500, 0, 1), Date.UTC(2500, 0, 1), 6).majors.map(t => new Date(t).getUTCFullYear());
+  check('date ticks over 1000 years reach the end', yrs[yrs.length - 1] >= 2400 && yrs.length >= 4, yrs);
+  const days = G.dateTicks(Date.UTC(2024, 0, 1), Date.UTC(2024, 0, 4), 6);
+  const dl = days.majors.map(t => G.tickLabel(t, { format: 'date' }, days.step));
+  check('time ticks over days show the date at midnight', dl[0] === '2024-01-01' && dl[1] === '12:00' && dl[2] === '2024-01-02' && !dl.includes('00:00'), dl);
+  check('date ticks for years before 100', G.dateTicks(D.utcTime(10, 1, 1, 0, 0, 0), D.utcTime(60, 1, 1, 0, 0, 0), 6).majors.map(t => new Date(t).getUTCFullYear()).join() === '10,20,30,40,50,60');
+  // a NaN limit saved and read back is not an axis from null
+  const n1 = graphOf([{ role: 'X', data: [1, 2, 3] }, { data: [1, 2, 3] }], 'scatter');
+  Object.assign(n1.L.axes.y, { auto: false, min: NaN, max: 5 });
+  const nb = D.parseProject(new TextEncoder().encode(D.serialize(n1.q))).windows.find(w => w.kind === 'graph').layers[0].axes.y;
+  check('a NaN axis limit reads back as an automatic axis', nb.auto === true && nb.min === 0 && nb.max === 1, nb);
+  const bad = { kind: 'graph', layers: [null, { plots: [null, { type: 'scatter' }], annotations: [null] }], annotations: [null] };
+  G.reviveGraph(bad);
+  check('a graph with null layers, plots and annotations is repaired', bad.layers.length === 1 && bad.layers[0].plots.length === 1 && bad.layers[0].annotations.length === 0 && bad.annotations.length === 0);
+  // histograms
+  const hv = []; for (let i = 0; i < 200; i++) hv.push((i % 20) / 2);
+  const h1 = graphOf([{ data: hv }], 'histogram');
+  Object.assign(h1.L.plots[0].style, { normalize: 'density', cumulative: true, binWidth: 2 });
+  check('a cumulative density ends at 1 (not 1/bin width)', Math.abs(drawn(h1, 'y').hi - 1) < 1e-12, drawn(h1, 'y'));
+  // colour ranges with one limit
+  const cs = graphOf([{ role: 'X', data: [1, 2, 3, 4] }, { data: [1, 2, 3, 4] }, { data: [0, 1, 2, 3] }], 'cscatter');
+  cs.L.plots[0].style.zmin = 2;
+  const fills = (G.toSVG(cs.q, cs.g).match(/<circle[^>]*>/g) || []).map(c => (/fill="([^"]*)"/.exec(c) || [])[1]);
+  check('a colour scale with only its minimum set', fills.length === 4 && fills[0] === fills[1] && fills[1] === fills[2] && fills[3] !== fills[0], fills);
+  // error bars
+  const nErr = (type, opts, withErr) => { const o = graphOf([{ role: 'X', type: 'text', data: ['a', 'b', 'c'] }, { data: [3, 5, 4] }].concat(withErr ? [{ role: 'yErr', data: [1, 1, 1] }] : []), type, opts); return (G.toSVG(o.q, o.g).match(/<line|<path/g) || []).length; };
+  check('horizontal bars draw their error bars', nErr('bar', null, true) - nErr('bar', null, false) >= 9);
+  const e1 = graphOf([{ role: 'X', data: [1, 2, 3] }, { data: [-5, 2, 3] }, { role: 'yErr', data: [2, 1, 1] }], 'column');
+  check('the axis holds error bars below negative columns', drawn(e1, 'y').lo <= -7, drawn(e1, 'y'));
+  const e2 = graphOf([{ role: 'X', data: [1, 2] }, { data: [5, 5] }, { data: [5, 5] }, { role: 'yErr', data: [3, 3] }], 'column', { barMode: 'stack' });
+  check('the axis holds error bars on stacked columns', drawn(e2, 'y').hi >= 13, drawn(e2, 'y'));
+  // floating columns and pies
+  const fl = graphOf([{ role: 'X', data: [1, 2, 3] }, { data: [1, NaN, 2] }, { data: [4, 5, 6] }], 'floating');
+  check('a floating column without its low value is not drawn', G.render(fl.q, fl.g, BP.draw.svgPainter(600, 400), {}).layers[0].plots[0].points.map(h => h.i).join() === '0,2');
+  const pie = graphOf([{ data: [10, -5, 10] }], 'pie'), pinfo = G.render(pie.q, pie.g, BP.draw.svgPainter(600, 400), {});
+  check('a negative pie value is reported, not shown as 0 %', /left out/.test(pinfo.layers[0].plots[0].points[1].label) && pinfo.layers[0].plots[0].points[1].vy === -5);
+  // many points
+  const N = 300000, vx2 = new Array(N), vy2 = new Array(N), va2 = new Array(N), vm2 = new Array(N);
+  for (let i = 0; i < N; i++) { vx2[i] = i % 600; vy2[i] = Math.floor(i / 600); va2[i] = i % 360; vm2[i] = 1 + (i % 7); }
+  const vec = graphOf([{ role: 'X', data: vx2 }, { data: vy2 }, { longName: 'angle', data: va2 }, { longName: 'magnitude', data: vm2 }], 'vector');
+  const vinfo = G.render(vec.q, vec.g, BP.draw.svgPainter(600, 400), {});
+  check('300 000 vectors draw', !vinfo.layers[0].error && !(vinfo.layers[0].plots[0] || {}).error, vinfo.layers[0].error || (vinfo.layers[0].plots[0] || {}).error);
+  // colours
+  check('mixing with a NaN fraction gives a colour', U.mix('#ff0000', '#0000ff', NaN) === '#ff0000' && U.hex([NaN, 10, 300]) === '#000aff');
+  check('a half-transparent colour stays half transparent when shaded', U.mix('#ff000080', '#000000', 0.35) === '#a6000080' && U.mix('#ff0000', '#0000ff', 0.5) === '#800080');
+  check('SI digit groups', U.parseNum('1 234 567.8') === 1234567.8 && U.parseNum('1 234,5', true) === 1234.5 && isNaN(U.parseNum('12 34')));
+}
 done('graph');

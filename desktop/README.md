@@ -10,7 +10,7 @@ system's web engine: WebKitGTK on Linux, Edge WebView2 on Windows, WebKit on mac
 | `src-tauri/src/selftest.js` | The start-up check run by the cloud builds (`--self-test=report.json data.csv`) |
 | `src-tauri/tauri.conf.json` | Name, icons, installers, file types; `tauri.<os>.conf.json` adjust it per system |
 | `src-tauri/linux/` | The menu entry template, the MIME type of `.bplot`, the package scripts |
-| `src-tauri/windows/hooks.nsh` | Windows installer: `.bplot` opens in BluePlot, data files get "Open with" |
+| `src-tauri/windows/hooks.nsh` | Windows installer: `.bplot` opens in BluePlot; data files and QtiPlot and Origin projects get "Open with" |
 | `www/` | The page, copied in by `tools/build.py` (not in git) |
 
 ## Building
@@ -40,6 +40,7 @@ src-tauri/target/release/blueplot --self-test=$PWD/report.json ../tests/fixtures
 The updater is BlueMolecule's. Help › Check for updates asks GitHub for `latest.json` of the latest release
 (`tauri-plugin-updater`, endpoint in `main.rs`); the opt-in check at start-up does the same quietly. An update is
 installed only if its signature matches the public key that release builds get as `BP_UPDATER_PUBKEY`
-(`desktop/updater-key.pub`); the private key is held by the maintainer alone (see the developer guide). On Linux the
-AppImage replaces itself; `.deb` installations are updated with the new `.deb`. Other builds (pushes, the Arch
+(`desktop/updater-key.pub`); the private key is held by the maintainer alone (see the developer guide). The
+AppImage, the Windows installation and the macOS app replace themselves; `.deb` installations are updated with the
+new `.deb`. Other builds (pushes, the Arch
 package, `tools/install-linux.sh`) cannot update themselves and say so.

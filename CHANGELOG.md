@@ -19,8 +19,9 @@ The first version.
 - Curve fitting (linear, polynomial, multiple, nonlinear with 25 functions or your own formula), peaks, smoothing,
   FFT and filters, baselines, calculus, interpolation; descriptive statistics, normality tests, t-tests, ANOVA,
   nonparametric tests, correlation, chi-square, outliers.
-- Desktop app for Linux: the AppImage (any distribution) and a `.deb`, from the release builds, plus an Arch
-  PKGBUILD to build from source; Windows and macOS builds can be switched on in the release workflow.
+- Desktop app for Linux (the AppImage for any distribution, and a `.deb`), Windows (an installer for the current
+  user) and macOS (one `.dmg` for Apple silicon and Intel), from the release builds, plus an Arch PKGBUILD to build
+  from source.
 - The built-in updater of BlueMolecule: Help › Check for updates asks GitHub for the latest release, shows its notes,
-  checks the signature, installs and restarts (asking about unsaved work first); the AppImage updates itself; an
-  opt-in check at start-up.
+  checks the signature, installs and restarts (asking about unsaved work first); the AppImage, the Windows
+  installation and the macOS app update themselves; an opt-in check at start-up.

@@ -1,17 +1,20 @@
 # Installing BluePlot
 
-BluePlot is a desktop program of its own on Linux (and, when those builds are switched on, Windows and macOS): a
-native window with BluePlot's name and icon, made with Tauri 2, and a built-in updater that works as BlueMolecule's
-does. All downloads are on the [Releases page](https://github.com/fred4h/BluePlot/releases):
+BluePlot is a desktop program of its own on Linux, Windows and macOS: a native window with BluePlot's name and icon,
+made with Tauri 2, and a built-in updater that works as BlueMolecule's does. All downloads are on the
+[Releases page](https://github.com/fred4h/BluePlot/releases):
 
 | Download | For |
 |---|---|
 | `BluePlot_VERSION_amd64.AppImage` | Any 64-bit Linux, Arch included: one file that runs without installing and updates itself |
 | `BluePlot_VERSION_amd64.deb` | Ubuntu, Kubuntu, Debian, Linux Mint and other Debian-based Linux |
-| `BluePlot_VERSION_x64-setup.exe`, `BluePlot_VERSION_universal.dmg` | Windows 10 and 11, macOS 10.15 or later, when those systems are built for a release |
+| `BluePlot_VERSION_x64-setup.exe` | Windows 10 and 11: an installer for your user, no administrator rights needed ([Windows](#windows)) |
+| `BluePlot_VERSION_universal.dmg` | macOS 10.15 or later, on Apple silicon and Intel Macs ([macOS](#macos)) |
 | `BluePlot.html` | Any computer with a modern browser: the whole program in one offline file |
 
-They all contain the same program. Everything runs on your computer and files are never uploaded.
+They all contain the same program. Everything runs on your computer and files are never uploaded. The other files of
+a release (`latest.json`, the `.sig` signatures and `BluePlot_universal.app.tar.gz`) are for the built-in updater;
+you don't need to download them.
 
 > [!NOTE]
 > The downloads are **not code-signed** (that needs paid certificates). Updates are checked against BluePlot's own
@@ -71,12 +74,33 @@ tools/install-linux.sh              # into ~/.local (bin, menu entry, icons, fil
 tools/install-linux.sh --uninstall
 ```
 
-## Windows and macOS
+## Windows
 
-The release builds make an installer for Windows (`.exe`, for the current user, no administrator rights) and a
-`.dmg` for macOS when those systems are switched on for a release (see the developer guide). The installers are not
-code-signed: Windows SmartScreen asks once ("More info › Run anyway"); on macOS, right-click the app the first time
-and choose *Open* (macOS 15 and later: System Settings › Privacy & Security › *Open Anyway*).
+Download `BluePlot_VERSION_x64-setup.exe` and run it. It installs BluePlot for your user only (no administrator
+rights needed) and adds it to the Start menu. `.bplot` projects open in BluePlot; data tables (`.csv`, `.tsv`,
+`.dat`, `.txt`, `.xvg`, `.xlsx`, `.ods`) and QtiPlot and Origin projects (`.qti`, `.opj`, `.opju`) get an
+*Open with* entry and keep opening where they did. Uninstall it in Settings › Apps.
+
+The installer is not code-signed, so the first time Windows SmartScreen says that it protected your PC: click
+*More info*, then *Run anyway*.
+
+## macOS
+
+Download `BluePlot_VERSION_universal.dmg` (one app for Apple silicon and Intel Macs), open it and drag BluePlot into
+Applications.
+
+The app is not notarized by Apple, so macOS refuses to open it the first time:
+
+- macOS 14 and earlier: right-click (or Control-click) BluePlot in Applications, choose *Open*, then *Open* again.
+- macOS 15 and later: open it once and close the message, then click *Open Anyway* in System Settings › Privacy &
+  Security (near the bottom), and *Open* again.
+- If macOS says that BluePlot "is damaged and can't be opened", run this once in Terminal and open it again:
+
+  ```bash
+  xattr -cr /Applications/BluePlot.app
+  ```
+
+After that it opens normally, updates included.
 
 ## Updates
 
@@ -89,11 +113,11 @@ Checking happens only when you ask. In the same dialog you can tick **Check for 
 off until you do, and then a new version is announced a few seconds after start-up. BluePlot uses the network for
 nothing else.
 
-On Linux, the AppImage updates itself. A `.deb` installation is updated by installing the new `.deb`: the update
-dialog then offers to open the Releases page instead. Builds from the source (the Arch package,
+The AppImage, the Windows installation and the macOS app update themselves. A `.deb` installation is updated by
+installing the new `.deb`: the update dialog then offers to open the Releases page instead. Builds from the source (the Arch package,
 `tools/install-linux.sh`) and the test builds of the cloud workflows have no update key and say so.
 
-A new release's files appear about ten minutes after it is published. A check in those minutes says that the
+A new release's files appear about twenty minutes after it is published. A check in those minutes says that the
 release is still being prepared, or that it has no update for your system yet: try again a little later.
 
 ## Without installing

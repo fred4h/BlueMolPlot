@@ -8,7 +8,7 @@
 #   secret TAURI_SIGNING_PRIVATE_KEY          the private key, held by the maintainer only
 #   secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD its password
 # The first job checks, before anything is built, that the key opens with the password and belongs to
-# desktop/updater-key.pub. Each system's build adds its entries to latest.json; the last job puts them together again,
+# desktop/updater-key.pub (update-key.yml makes the same check on its own). Each system's build adds its entries to latest.json; the last job puts them together again,
 # because two builds that finish at the same moment can overwrite each other's entries.
 name: Release builds
 

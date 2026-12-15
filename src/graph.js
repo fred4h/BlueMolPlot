@@ -59,16 +59,18 @@
     const page = { width: 150, height: 110, bg: '#ffffff', font: 'sans', fontSize: 10, lineScale: 1, palette: 'default', theme: 'default' };
     g.page = Object.assign(page, g.page || {});
     for (const k of ['width', 'height', 'fontSize', 'lineScale']) if (!(g.page[k] > 0)) g.page[k] = page[k] || 1;
-    g.layers = Array.isArray(g.layers) && g.layers.length ? g.layers : [newLayer('xy')];
+    const objects = a => (Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []);   // a damaged file may hold nulls
+    g.layers = objects(g.layers);
+    if (!g.layers.length) g.layers = [newLayer('xy')];
     g.layers = g.layers.map(L => {
       const base = newLayer(L.type || 'xy');
       const out = Object.assign(base, L, { axes: {}, legend: Object.assign(base.legend, L.legend || {}), colorbar: Object.assign(base.colorbar, L.colorbar || {}), view3d: Object.assign(base.view3d, L.view3d || {}), offset: Object.assign(base.offset, L.offset || {}) });
-      for (const k of ['x', 'y', 'y2', 'z']) { out.axes[k] = Object.assign(newAxis(k === 'y2' ? { show: false } : null), (L.axes || {})[k] || {}); if (!isFinite(out.axes[k].min) || !isFinite(out.axes[k].max)) { out.axes[k].min = 0; out.axes[k].max = 1; out.axes[k].auto = true; } }
+      for (const k of ['x', 'y', 'y2', 'z']) { out.axes[k] = Object.assign(newAxis(k === 'y2' ? { show: false } : null), (L.axes || {})[k] || {}); if (!Number.isFinite(out.axes[k].min) || !Number.isFinite(out.axes[k].max)) { out.axes[k].min = 0; out.axes[k].max = 1; out.axes[k].auto = true; } }   // a NaN limit is saved as null, and isFinite(null) is true
       out.plots = Array.isArray(L.plots) ? L.plots.filter(p => p && typeof p.type === 'string').map(p => Object.assign({ id: U.uid('p'), data: {}, name: '', axis: 'y', style: {}, visible: true, legend: true }, p)) : [];
-      out.annotations = Array.isArray(L.annotations) ? L.annotations : [];
+      out.annotations = objects(L.annotations);
       return out;
     });
-    g.annotations = Array.isArray(g.annotations) ? g.annotations : [];
+    g.annotations = objects(g.annotations);
     g.activeLayer = Math.min(Math.max(0, g.activeLayer | 0), g.layers.length - 1);
     return g;
   }
@@ -140,10 +142,12 @@
       for (const v of [0.01, 0.1, 1, 5, 10, 20, 30, 50, 70, 80, 90, 95, 99, 99.9, 99.99]) if (v >= lo && v <= hi) majors.push(v);
       return { majors, minors };
     }
+    if (!(hi > lo)) return { majors: isFinite(lo) ? [lo] : [], minors, step: 0 };
     let st = step > 0 ? step : niceNum((hi - lo) / Math.max(2, nTarget || 5), true);
-    if ((hi - lo) / st > 200) st = niceNum((hi - lo) / 10, true);
+    // more than 200 ticks: a multiple of the chosen step, about 10 ticks
+    if ((hi - lo) / st > 200) st = step > 0 ? step * niceNum((hi - lo) / step / 10, true) : niceNum((hi - lo) / 10, true);
     const first = Math.ceil(lo / st - 1e-9);
-    for (let k = first; k * st <= hi + st * 1e-9; k++) { const v = +(k * st).toPrecision(13); majors.push(v === 0 ? 0 : v); }
+    for (let k = first; k * st <= hi + st * 1e-9; k++) majors.push(cleanTick(k * st, st));
     const m = Math.max(0, minor | 0);
     if (m > 0) {
       const ms = st / (m + 1);
@@ -151,6 +155,18 @@
     }
     return { majors, minors, step: st };
   }
+  /** Significant digits of a step (2.5 → 2, 0.15 → 2, 50 → 1). */
+  const stepDigits = st => String(+(+st).toPrecision(12)).replace(/e.*$/, '').replace(/^-?0*\.?0*/, '').replace('.', '').replace(/0+$/, '').length || 1;
+  /** A multiple of the step without floating-point noise (3 × 0.1 → 0.3), with as many digits as it holds next to
+   *  the step (1e15 + 2 stays 1e15 + 2). */
+  function cleanTick(v, st) {
+    if (v === 0 || !isFinite(v)) return v === 0 ? 0 : v;
+    const p = Math.floor(Math.log10(Math.abs(v))) - Math.floor(Math.log10(st)) + stepDigits(st);
+    const c = +v.toPrecision(Math.min(17, Math.max(1, p)));
+    return c === 0 ? 0 : c;
+  }
+  /** Decimals a label needs for ticks of this step (2.5 → 1, 0.25 → 2, 0.15 → 2, 50 → 0). */
+  const stepDecimals = st => (st > 0 && isFinite(st) ? Math.max(0, Math.min(10, stepDigits(st) - 1 - Math.floor(Math.log10(st) + 1e-9))) : 6);
   const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
   /** Tick label text (rich text) for a value. */
   function tickLabel(v, ax, step) {
@@ -175,12 +191,14 @@
     }
     const a = Math.abs(v), big = fmt === 'pow10' || (fmt === 'auto' && (a >= 1e5 || (step && step < 1e-3) || a < 1e-4));
     if (big) {
-      const e = Math.floor(Math.log10(a) + 1e-9), m = +(v / Math.pow(10, e)).toPrecision(4);
+      // at least 4 significant digits, and as many as the step needs to tell the ticks apart (1e15, 1e15 + 2…)
+      const need = step > 0 ? Math.floor(Math.log10(a)) - Math.floor(Math.log10(step)) + stepDigits(step) : 4;
+      if (need > 6 && fmt === 'auto' && step >= 1 && a < 9e15) return String(Math.round(v)).replace('-', '−');
+      const e = Math.floor(Math.log10(a) + 1e-9), m = +(v / Math.pow(10, e)).toPrecision(Math.min(17, Math.max(4, need)));
       return (m === 1 ? '' : m === -1 ? '−' : String(m).replace('-', '−') + '×') + '10^{' + (e < 0 ? '−' + -e : e) + '}';
     }
-    // as many decimals as the step needs
-    const dec = step ? Math.max(0, Math.min(10, -Math.floor(Math.log10(step) + 1e-9))) : 6;
-    return (+v.toFixed(dec)).toString().replace('-', '−');
+    // as many decimals as the step needs (2.5 → one, 0.25 → two)
+    return (+v.toFixed(step ? stepDecimals(step) : 6)).toString().replace('-', '−');
   }
   // dates: numbers are milliseconds since 1970 (UTC)
   const DAY = 86400000;
@@ -189,34 +207,50 @@
     const span = hi - lo, want = span / Math.max(2, n || 6), out = [];
     let step = DATE_STEPS.find(s => s >= want);
     if (step) { for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) out.push(t); return { majors: out, minors: [], step }; }
-    // months or years
-    const months = [1, 2, 3, 6, 12, 24, 60, 120].find(m => m * 30.44 * DAY >= want) || 120;
-    const d = new Date(lo);
-    let y = d.getUTCFullYear(), mo = d.getUTCMonth();
-    mo = Math.ceil(mo / Math.min(months, 12)) * Math.min(months, 12);
-    for (let k = 0; k < 500; k++) {
-      const t = Date.UTC(y + Math.floor(mo / 12), mo % 12, 1);
-      if (t > hi) break;
-      if (t >= lo && (months < 12 || (y + Math.floor(mo / 12)) % (months / 12) === 0)) out.push(t);
-      mo += Math.min(months, 12);
+    // months, or years in steps of 1, 2, 5, 10, 20, 50… (the first day of the month or year; years below 100 too)
+    const first = (y, mo) => BP.data.utcTime(y + Math.floor(mo / 12), (mo % 12) + 1, 1, 0, 0, 0);
+    const d = new Date(lo), y0 = d.getUTCFullYear(), months = [1, 2, 3, 6].find(m => m * 30.44 * DAY >= want);
+    if (months) {
+      for (let mo = Math.ceil(d.getUTCMonth() / months) * months; ; mo += months) {
+        const t = first(y0, mo);
+        if (!(t <= hi)) break;
+        if (t >= lo) out.push(t);
+      }
+      return { majors: out, minors: [], step: months * 30.44 * DAY };
     }
-    return { majors: out, minors: [], step: months * 30.44 * DAY };
+    const years = Math.max(1, niceNum(want / (365.25 * DAY), false));
+    for (let y = Math.ceil(y0 / years) * years; ; y += years) {
+      const t = first(y, 0);
+      if (!(t <= hi)) break;
+      if (t >= lo) out.push(t);
+    }
+    return { majors: out, minors: [], step: years * 365.25 * DAY };
   }
   function dateLabel(t, step) {
     const s = BP.data.formatDate(t, true);
-    if (!step || step >= 365 * DAY) return s.slice(0, 4);
+    if (!step || step >= 365 * DAY) return s.slice(0, s.indexOf('-', 1) > 0 ? s.indexOf('-', 1) : 4);
     if (step >= 28 * DAY) return s.slice(0, 7);
     if (step >= DAY) return s.slice(0, 10);
-    if (step >= 60000) return s.slice(0, 10) === BP.data.formatDate(t, false) ? s.slice(11, 16) : s.slice(11, 16);
-    return s.slice(11, 19);
+    // times of day: the date where a day starts, so that labels over several days are not repeated
+    if (((t % DAY) + DAY) % DAY === 0) return s.slice(0, 10);
+    return step >= 60000 ? s.slice(11, 16) : s.slice(11, 19);
   }
 
   // ---------------------------------------------------------------- data ranges
   /** Data extents of the visible plots of a layer, per axis: {x: [lo, hi], y: [...], y2: [...]}. */
   function layerExtents(project, layer) {
     const T = BP.plottypes, ext = { x: [Infinity, -Infinity], y: [Infinity, -Infinity], y2: [Infinity, -Infinity] }, cats = { x: null, y: null };
+    // near: the values closest to zero on each side, [largest negative, smallest positive] (log and reciprocal axes)
+    const near = { x: [-Infinity, Infinity], y: [-Infinity, Infinity], y2: [-Infinity, Infinity] };
     let nTight = 0, nAll = 0;
-    const grow = (k, a, b) => { if (isFinite(a)) ext[k][0] = Math.min(ext[k][0], a); if (isFinite(b)) ext[k][1] = Math.max(ext[k][1], b); };
+    const grow = (k, a, b, nz) => {
+      if (isFinite(a)) ext[k][0] = Math.min(ext[k][0], a);
+      if (isFinite(b)) ext[k][1] = Math.max(ext[k][1], b);
+      // without the plot's own values closest to zero, its range says what it can: a range above (below) zero
+      const [n, p] = nz || [b < 0 ? b : -Infinity, a > 0 ? a : Infinity];
+      if (n > near[k][0]) near[k][0] = n;
+      if (p < near[k][1]) near[k][1] = p;
+    };
     const stacks = stackBases(project, layer);
     layer.plots.forEach((pl, i) => {
       if (pl.visible === false) return;
@@ -230,10 +264,10 @@
       if (!r) return;
       nAll++; if (t.tight) nTight++;
       const ya = pl.axis === 'y2' ? 'y2' : 'y';
-      if (r.x) grow('x', r.x[0], r.x[1]);
-      if (r.y) grow(ya, r.y[0], r.y[1]);
+      if (r.x) grow('x', r.x[0], r.x[1], r.near && r.near.x);
+      if (r.y) grow(ya, r.y[0], r.y[1], r.near && r.near.y);
     });
-    return { ext, cats, tight: nAll > 0 && nTight === nAll };
+    return { ext, near, cats, tight: nAll > 0 && nTight === nAll };
   }
   /** For stacked columns, bars and areas: each plot's base values (the sum of the plots below it), per x index. */
   function stackBases(project, layer) {
@@ -297,19 +331,30 @@
       for (const a of L.annotations || []) out.annotations.push(drawAnnotation(env, P, a, out, out.frame));
       return out;
     }
-    const { ext, cats, tight } = layerExtents(env.project, L);
+    const { ext, near, cats, tight } = layerExtents(env.project, L);
     const hasY2 = L.plots.some(p => p.axis === 'y2' && p.visible !== false) || L.axes.y2.show === true;
     const SYMBOLIC = ['scatter', 'linesymbol', 'bubble', 'cscatter', 'qq', 'stem'];
     const symbolic = L.plots.some(p => p.visible !== false && (SYMBOLIC.includes(p.type) || (p.style && p.style.symbol && p.style.symbol !== 'none' && ['line', 'spline', 'step'].includes(p.type))));
     const tickSize = fs * 0.9, titleSize = fs * 1.05, tickLen = fs * 0.4;
     // axis limits
-    const lim = {};
+    const lim = {}, flip = {};
+    const logLike = sc => sc === 'log10' || sc === 'ln' || sc === 'log2';
+    out.notes = [];
     for (const k of ['x', 'y', 'y2']) {
       const a = L.axes[k];
       let [lo, hi] = ext[k];
       if (!(lo <= hi)) { lo = cats[k] ? 0.5 : 0; hi = cats[k] ? Math.max(1.5, cats[k].length + 0.5) : 1; }
-      const S = SCALES[a.scale] || SCALES.linear;
+      const S = SCALES[a.scale] || SCALES.linear, [nNeg, nPos] = near[k];
       if (a.zero && a.scale === 'linear') { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+      if (logLike(a.scale) && !(lo > 0)) {
+        // a log axis shows the values above zero: from the smallest of them (not a thousandth of the largest)
+        if (nPos <= hi) lo = nPos;
+        else if (hi > 0) lo = hi / 1000;
+        else { lo = 1; hi = 10; if (ext[k][0] <= ext[k][1]) out.notes.push('No values above zero to show on the logarithmic ' + (k === 'y2' ? 'right y' : k) + ' axis.'); }
+      } else if (a.scale === 'reciprocal' && lo < 0 && hi > 0) {
+        // 1/v jumps at zero: the side of zero that holds values above zero, else the side below
+        if (nPos < Infinity) lo = nPos; else hi = nNeg;
+      }
       if (!S.ok(lo)) lo = a.scale === 'probit' ? 0.1 : hi > 0 ? hi / 1000 : 0.1;
       if (a.auto) {
         if (cats[k]) { lo = 0.5; hi = cats[k].length + 0.5; }
@@ -319,8 +364,17 @@
           // symbols right at the edge of the frame would be cut in half: a small margin there (not at zero)
           if (symbolic && a.scale === 'linear' && hi > lo) { const span = hi - lo; if (hi - d1 < 0.01 * span && d1 !== 0) hi += 0.03 * span; if (d0 - lo < 0.01 * span && d0 !== 0) lo -= 0.03 * span; }
         }
-      } else { lo = a.min; hi = a.max; }
-      if (!(hi > lo)) hi = lo + 1;
+      } else {
+        // fixed limits: "from" above "to" turns the axis round (as in Origin); limits the scale cannot show (0 on a
+        // log axis) give way to the data's own
+        lo = a.min; hi = a.max;
+        if (lo > hi) { [lo, hi] = [hi, lo]; flip[k] = true; }
+        if (!S.ok(lo) || (logLike(a.scale) && !(lo > 0))) lo = logLike(a.scale) ? (nPos < hi ? nPos : hi > 0 ? hi / 1000 : 1) : a.scale === 'probit' ? 0.1 : lo;
+        if (!S.ok(hi) || (logLike(a.scale) && !(hi > lo))) hi = logLike(a.scale) ? Math.max(lo * 10, ext[k][1] > lo ? ext[k][1] : 0) : a.scale === 'probit' ? 99.9 : hi;
+        if (a.scale === 'reciprocal' && lo < 0 && hi > 0) { if (nPos < hi) lo = nPos; else hi = nNeg > lo ? nNeg : -lo / 1000; }
+      }
+      if (hi === lo && isFinite(lo)) { if (logLike(a.scale)) { lo /= Math.sqrt(10); hi *= Math.sqrt(10); } else { const d = lo === 0 ? 1 : Math.abs(lo) * 0.1; lo -= d; hi += d; } }
+      if (!(isFinite(lo) && isFinite(hi) && hi > lo)) { lo = logLike(a.scale) ? 1 : 0; hi = logLike(a.scale) ? 10 : 1; }
       lim[k] = [lo, hi];
       if (a.auto) { a.min = lo; a.max = hi; }
     }
@@ -356,7 +410,7 @@
     // axes transforms
     const mk = (k, p0, p1) => {
       const a = L.axes[k], S = SCALES[a.scale] || SCALES.linear, [lo, hi] = lim[k];
-      const f0 = S.f(lo), f1 = S.f(hi), rev = !!a.reverse;
+      const f0 = S.f(lo), f1 = S.f(hi), rev = !!a.reverse !== !!flip[k];
       const A = { key: k, model: a, min: lo, max: hi, scale: a.scale, S, p0: rev ? p1 : p0, p1: rev ? p0 : p1 };
       A.toPx = v => { const t = S.f(v); return A.p0 + (t - f0) / (f1 - f0) * (A.p1 - A.p0); };
       A.fromPx = p => S.inv(f0 + (p - A.p0) / (A.p1 - A.p0) * (f1 - f0));
@@ -451,6 +505,8 @@
     if (colorbarW) out.colorbar = T.drawColorbar({ P, env, layer: L, frame, x: frame.x + frame.w + (hasY2 ? tickLen + y2LabW + fs * 1.5 + (L.axes.y2.title ? titleSize * 1.5 : 0) : fs * 0.9) });
     drawLegend(env, P, L, out, frame);
     for (const a of L.annotations || []) out.annotations.push(drawAnnotation(env, P, a, out, frame));
+    // why the frame stays empty (no values a log axis can show), on screen only
+    if (out.notes.length && !(env.opts && env.opts.export)) out.notes.forEach((t, i) => P.text(frame.x + frame.w / 2, frame.y + frame.h / 2 + (i - (out.notes.length - 1) / 2) * fs * 1.3, t, { size: fs * 0.95, family: fam, color: th.muted || '#888888', anchor: 'middle' }));
     return out;
   }
   const shrink = (r, d) => ({ x: r.x + d, y: r.y + d, w: Math.max(1, r.w - 2 * d), h: Math.max(1, r.h - 2 * d) });

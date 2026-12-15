@@ -99,6 +99,12 @@ With *Keep the formula*, the column is recalculated whenever the columns it uses
 italics). Help › Formulas lists every function: `sin cos tan exp ln log sqrt abs round(x, d) min max mean sum sd var
 median count if()…` and the constants `pi` and `e`.
 
+Comparisons chain as in mathematics: `0 < A < 10` means `0 < A and A < 10` (brackets keep the plain meaning,
+`(0 < A) < 10`). `!` binds tightly and `not` loosely: `not A == B` is `not (A == B)`. Missing values (empty cells)
+are left out of whole-column functions such as `mean(A)`; infinities are kept. A formula that uses a column whose
+own formula cannot be computed (for example, two columns that use each other) is not computed either, and the
+message names the columns.
+
 ### Data tools (menu Data)
 
 Fill with a series or random numbers, set the role of columns, normalise, sort by one or two columns, filter rows

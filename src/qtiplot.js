@@ -77,7 +77,7 @@
       else if (/^[aA]/.test(t)) pm = /p/i.test(v);
     });
     if (pm !== null) hh = (hh % 12) + (pm ? 12 : 0);
-    return Date.UTC(y, mo, d, hh, mi, se, ms);
+    return D.utcTime(y, mo + 1, d, hh, mi, se + ms / 1000);   // NaN for a date that does not exist (31 February)
   }
   const LINE = ['solid', 'dash', 'dot', 'dashdot', 'dashdot', 'solid'];
   const SYMBOL = ['none', 'circle', 'square', 'diamond', 'triangle', 'triangle-down', 'triangle', 'triangle', 'triangle', 'plus', 'cross', 'dot', 'dot', 'star', 'star', 'hexagon'];
@@ -109,7 +109,19 @@
     let i = 1;
     if (ver < 73) i++;
     const folders = ['root'];
-    const block = end => { const out = []; i++; while (i < lines.length && lines[i] !== end) out.push(lines[i++]); return out; };
+    // a block runs to its end tag; one that is not closed (a damaged or cut file) ends where the next window starts, so
+    // that it does not swallow the rest of the file (a note's text could hold anything: it runs to its end tag)
+    const START = /^(<table>(\t.*)?|<matrix>|<note>|<multiLayer>|<SurfacePlot>|<folder>.*|<\/folder>|<log>|<TableStatistics>.*)$/;
+    const block = end => {
+      const out = [], from = i, name = (lines[i + 1] || '').split('\t')[0];
+      i++;
+      while (i < lines.length && lines[i] !== end) {
+        if (end !== '</note>' && START.test(lines[i])) { ctx.warnings.push('The ' + lines[from].replace(/[<>]/g, '').split('\t')[0] + ' ' + (name || '') + ' is not closed in the file; what follows it was read as the next window.'); i--; return out; }
+        out.push(lines[i++]);
+      }
+      if (i >= lines.length) ctx.warnings.push('The file ends inside the ' + lines[from].replace(/[<>]/g, '').split('\t')[0] + ' ' + (name || '') + ': the file may be cut short.');
+      return out;
+    };
     for (; i < lines.length; i++) {
       const s = lines[i];
       if (s.startsWith('<folder>')) {
@@ -146,16 +158,20 @@
   function table(ctx, L, folder) {
     const { p, ver } = ctx;
     const head = (L[0] || '').split('\t');
-    const tname = head[0] || 'Table', nrows = Math.max(0, parseInt(head[1], 10) || 0), ncols = Math.max(0, parseInt(head[2], 10) || 0);
+    // the header's row and column counts are hints: memory follows the rows and columns that hold values (empty rows
+    // at the end are left out anyway)
+    const tname = head[0] || 'Table', ncols = Math.min(Math.max(0, parseInt(head[2], 10) || 0), 10000);
     let labels = [], roles = [], types = [], formats = [], comments = [], formulas = {}, label = '', geo = null, k = 1;
     for (; k < L.length; k++) {
       const s = L[k], f = s.split('\t');
       if (f[0] === 'geometry' || f[0] === 'tgeometry') geo = geometryOf(s);
       else if (f[0] === 'header') {
-        for (const h of f.slice(1)) {
-          if (h === '') continue;
-          const m = /^(.*?)\[(X|Y|Z|xEr|yEr|L)\]$/.exec(h.replace(/_/g, '-'));
-          labels.push(m ? m[1] : h.replace(/_/g, '-')); roles.push(m ? ROLE[m[2]] : 'none');
+        // one field per column, in order (an empty field keeps its place); a tab at the end adds no column
+        const hs = f.slice(1);
+        while (hs.length && hs[hs.length - 1] === '') hs.pop();
+        for (const h of hs) {
+          const m = /^(.*?)\[(X|Y|Z|xEr|yEr|L)\]$/.exec(h);
+          labels.push(m ? m[1] : h); roles.push(m ? ROLE[m[2]] : h === '' ? 'Y' : 'none');
         }
       } else if (f[0] === 'com') f.slice(1).forEach((c, j) => { if (c.trim()) formulas[j] = c.trim(); });
       else if (f[0] === '<com>') {
@@ -173,11 +189,12 @@
     }
     const n = Math.max(ncols, labels.length);
     if (ver < 78 && !roles.includes('X') && n) roles[0] = 'X';
-    const cols = Array.from({ length: n }, (_, j) => ({ label: labels[j] !== undefined ? labels[j] : String(j + 1), role: roles[j] || 'Y', type: types[j] || 0, format: formats[j] || '', values: new Array(nrows).fill(undefined) }));
-    let maxRow = nrows - 1;
+    const cols = Array.from({ length: n }, (_, j) => ({ label: labels[j] !== undefined && labels[j] !== '' ? labels[j] : String(j + 1), role: roles[j] || 'Y', type: types[j] || 0, format: formats[j] || '', values: [] }));
+    let maxRow = -1, far = 0;
     for (k++; k < L.length && L[k] !== '</data>'; k++) {
       const f = L[k].split('\t'), r = parseInt(f[0], 10);
       if (!(r >= 0)) continue;
+      if (r > 1e7) { far++; continue; }
       maxRow = Math.max(maxRow, r);
       for (let j = 0; j < n; j++) {
         const cell = f[j + 1];
@@ -186,6 +203,7 @@
         cols[j].values[r] = cell;
       }
     }
+    if (far) ctx.warnings.push(far + ' rows of table ' + tname + ' have row numbers above 10 million and were left out.');
     const sheet = D.newSheet(tname, 0);
     const byLabel = new Map();
     cols.forEach((c, j) => {
@@ -198,7 +216,11 @@
         const dates = raw.map(v => (v === undefined ? NaN : qtDate(v, c.type === 2 ? c.format : '')));
         const ok = raw.filter(v => v !== undefined).length;
         if (c.type === 2 && ok && dates.filter(isFinite).length === ok) { type = 'date'; data = dates; }
-        else { type = 'text'; data = raw.map(v => (v === undefined ? '' : v)); }
+        else {
+          type = 'text'; data = raw.map(v => (v === undefined ? '' : v));
+          const bad = c.type === 2 ? raw.find((v, r) => v !== undefined && !isFinite(dates[r])) : undefined;
+          if (bad !== undefined) ctx.warnings.push('Column ' + (c.label || j + 1) + ' of table ' + tname + ' holds "' + String(bad).slice(0, 40) + '", which is not a date in its format (' + (c.format || 'ISO') + '): the column was read as text.');
+        }
       }
       // trailing empty cells go
       let end = data.length;
@@ -207,7 +229,11 @@
       let com = (comments[j] || '').trim();
       if (formulas[j]) com = (com ? com + '\n' : '') + 'QtiPlot formula: ' + formulas[j].replace(/\n/g, ' ');
       const col = D.addColumn(sheet, { longName: /^\d+$/.test(c.label) ? '' : c.label, comments: com, role: c.role, type, data });
-      byLabel.set(c.label, col);
+      // curves name a column by its label; with two columns of one label, the first keeps it (QtiPlot's labels are unique)
+      if (!byLabel.has(c.label)) byLabel.set(c.label, col);
+      else ctx.warnings.push('Table ' + tname + ' has two columns called ' + c.label + '; curves use the first.');
+      const dash = c.label.replace(/_/g, '-');   // QtiPlot writes an underscore of a label as a dash in curve names
+      if (!byLabel.has(dash)) byLabel.set(dash, col);
     });
     const book = D.newBook(p, { name: uniqueName(p, tname, 'Book'), title: label, sheets: [sheet], folder });
     book.comments = 'From the QtiPlot table ' + tname;
@@ -219,14 +245,17 @@
   }
   /** The name QtiPlot gives a curve: the column's label, or table_label for numbered columns. */
   const curveName = y => y.col.longName || (y.table.sheet.name + '_' + (y.table.labels[y.table.sheet.columns.indexOf(y.col)] || y.col.name));
-  /** "Table1_2" → the BluePlot column (QtiPlot names a column by its table and its label). */
+  /** "Table1_2" → the BluePlot column (QtiPlot names a column by its table and its label). Table names and labels may
+   *  both hold underscores: every split is tried, the last one first. */
   function columnRef(ctx, name) {
-    const s = String(name || ''), at = s.lastIndexOf('_');
-    if (at <= 0) return null;
-    const t = ctx.tables.get(s.slice(0, at));
-    if (!t) return null;
-    const c = t.byLabel.get(s.slice(at + 1)) || t.byLabel.get(s.slice(at + 1).replace(/_/g, '-'));
-    return c ? { ref: { book: t.book.id, sheet: t.sheet.id, col: c.id }, col: c, table: t } : null;
+    const s = String(name || '');
+    for (let at = s.lastIndexOf('_'); at > 0; at = s.lastIndexOf('_', at - 1)) {
+      const t = ctx.tables.get(s.slice(0, at));
+      if (!t) continue;
+      const lab = s.slice(at + 1), c = t.byLabel.get(lab) || t.byLabel.get(lab.replace(/_/g, '-'));
+      if (c) return { ref: { book: t.book.id, sheet: t.sheet.id, col: c.id }, col: c, table: t };
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- matrices
@@ -253,6 +282,7 @@
       else if (/^(ColWidth|TextFormat|ViewType|HeaderViewType|ColorPolicy)$/.test(f[0])) continue;
       else if (/^\d+\t/.test(s)) { k--; break; }
     }
+    if (rows * cols > 2e7) { ctx.warnings.push('Matrix ' + mname + ' was left out: its size (' + rows + ' × ' + cols + ') is too large.'); return null; }
     const z = new Array(rows * cols).fill(NaN);
     for (k++; k < L.length && L[k] !== '</data>'; k++) {
       const f = L[k].split('\t'), r = parseInt(f[0], 10);

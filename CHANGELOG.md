@@ -1,5 +1,37 @@
 # Changes
 
+## Unreleased
+
+Fixes from a check of 110 reported problems (every one reproduced first; the numbers compared with SciPy).
+
+- Statistics: no endless ANOVA when groups are constant; no p values of 2 or from degenerate data (clear messages
+  instead); chi-square, t, F and beta functions accurate at very large degrees of freedom; sums, means and variances
+  that cannot overflow or lose digits; histograms count values outside a chosen range separately; distribution fits
+  refuse data they cannot fit.
+- Curve fitting: fits with bounds reach the true optimum (the same as SciPy's `trf`); polynomials computed in a
+  centred basis; weighted AIC/BIC independent of the weights' scale; prediction bands of weighted fits; clear errors
+  for equal x values, inverted bounds and fits of different data compared.
+- Signal tools: spectra and autocorrelation keep the spacing of data with gaps; the FFT filter keeps the mean;
+  exact moving-average windows; parameters checked in Savitzky-Golay, Gaussian, LOWESS and baseline tools; peaks on
+  decreasing x; no crash with 200 000 points or more.
+- Formulas: whole-column functions keep infinities; comparisons chain (`0 < A < 10`); `!` binds tightly and `not`
+  loosely; text counts as its number; function arity checked; loops of formulas reported with all their columns;
+  impossible dates (31 February) are not dates.
+- Projects: infinities kept on saving, undo and Duplicate; damaged files repaired or refused with a message; new
+  ids for duplicated windows.
+- Import: missing-value words (NA, N/A, #N/A, NaN, --) are empty cells; quoted cells with line breaks; decimal commas
+  found anywhere in the file; lines before a table left out with a warning; Latin-1 and UTF-16 text; Excel files with
+  cells written in other ways, ISO dates and missing sheets; ODS dates with time zones; NAMD logs with several
+  ETITLE lines; QtiPlot projects with underscores, empty header fields, unclosed tables or huge sizes; Origin names
+  with underscores; cut files reported.
+- Export: every digit in text files; infinities in Excel and JSON; tabs in TSV; BluePlot's JSON reads back; LaTeX
+  escapes backslashes.
+- Graphs: log axes start at the smallest value above zero; "from" above "to" turns an axis round; tick labels for
+  steps such as 2.5 and 0.15 and for values near 10^15; date ticks over any span; error bars on horizontal bars and
+  inside the axes; a cumulative density ends at 1; a colour scale with only one limit; negative pie values reported.
+- Files: ZIP, gzip and zlib data checked against their checksums (a damaged or cut file is refused, not read
+  wrongly); several gzip members; ZIP comments and names in code page 437.
+
 ## 0.1.0 — 2026-12-10
 
 The first version.

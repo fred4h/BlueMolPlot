@@ -32,7 +32,9 @@
   const isPow2 = n => n > 0 && (n & (n - 1)) === 0;
   /** FFT of any length: { re, im } (new arrays). Bluestein's algorithm when n is not a power of 2. */
   function fft(reIn, imIn, inverse) {
-    const n = reIn.length, re = Float64Array.from(reIn), im = imIn ? Float64Array.from(imIn) : new Float64Array(n);
+    const n = reIn.length;
+    if (imIn && imIn.length !== n) throw new Error('The real and imaginary parts have different lengths (' + n + ' and ' + imIn.length + ').');
+    const re = Float64Array.from(reIn), im = imIn ? Float64Array.from(imIn) : new Float64Array(n);
     if (n <= 1) return { re, im };
     if (isPow2(n)) { fft2(re, im, inverse); return { re, im }; }
     let m = 1;
@@ -61,7 +63,35 @@
     welch: (k, n) => 1 - Math.pow((k - (n - 1) / 2) / ((n - 1) / 2), 2),
     flattop: (k, n) => { const a = 2 * Math.PI * k / (n - 1); return 0.21557895 - 0.41663158 * Math.cos(a) + 0.277263158 * Math.cos(2 * a) - 0.083578947 * Math.cos(3 * a) + 0.006947368 * Math.cos(4 * a); }
   };
+  for (const k of Object.keys(WINDOWS)) { const w = WINDOWS[k]; WINDOWS[k] = (i, n) => (n > 1 ? w(i, n) : 1); }   // a window of one point is 1
   const WINDOW_NAMES = { rect: 'Rectangle (none)', hann: 'Hann', hamming: 'Hamming', blackman: 'Blackman', bartlett: 'Bartlett (triangle)', welch: 'Welch', flattop: 'Flat top' };
+  /** Check an option against its allowed values (an unknown value is an error, not silently something else). */
+  function oneOf(value, allowed, what) {
+    if (!allowed.includes(value)) throw new Error('Unknown ' + what + ' "' + value + '" (' + allowed.join(', ') + ').');
+    return value;
+  }
+  /** Missing values (non-finite) inside a series filled by linear interpolation between their neighbours, so that every
+   *  sample keeps its place in time; with `edges`, those before the first and after the last value take the nearest value,
+   *  otherwise they are cut off. Returns { v, filled, start }. */
+  function fillGaps(y, edges) {
+    const a = Array.from(y, t => (fin(t) ? t : NaN));
+    let s = 0, e = a.length - 1;
+    while (s <= e && isNaN(a[s])) s++;
+    while (e >= s && isNaN(a[e])) e--;
+    if (s > e) return { v: edges ? a : [], filled: 0, start: 0 };
+    let filled = 0;
+    for (let i = s + 1; i < e; i++) {
+      if (!isNaN(a[i])) continue;
+      let j = i;
+      while (isNaN(a[j])) j++;
+      for (let k = i; k < j; k++) { a[k] = a[i - 1] + (a[j] - a[i - 1]) * (k - i + 1) / (j - i + 1); filled++; }
+      i = j;
+    }
+    if (!edges) return { v: a.slice(s, e + 1), filled, start: s };
+    for (let i = 0; i < s; i++) a[i] = a[s];
+    for (let i = e + 1; i < a.length; i++) a[i] = a[e];
+    return { v: a, filled: filled + s + (a.length - 1 - e), start: 0 };
+  }
   /** The sampling interval of x (must be nearly uniform). */
   function interval(x) {
     const n = x.length;
@@ -74,11 +104,16 @@
    *  Returns { f, amp, phase (deg), re, im, dt } for frequencies 0 … Nyquist. */
   function spectrum(y, dt, opts) {
     opts = opts || {};
-    const v = Array.from(y).filter(fin), n = v.length;
+    // missing values are filled from their neighbours (dropping them would shift every later sample in time)
+    const gaps = fillGaps(y, false), v = gaps.v, n = v.length;
     if (n < 4) throw new Error('The FFT needs at least 4 points.');
+    if (!(dt > 0 && dt < Infinity)) throw new Error('The sampling interval must be a positive number.');
+    oneOf(opts.window || 'hann', Object.keys(WINDOWS), 'window');
+    oneOf(opts.detrend || 'mean', ['none', 'mean', 'linear'], 'detrending');
+    oneOf(opts.scaling || 'amplitude', ['amplitude', 'power', 'psd', 'db'], 'scaling');
     if (opts.detrend === 'linear') { const xs = v.map((_, i) => i), mx = (n - 1) / 2, my = v.reduce((a, b) => a + b, 0) / n; let sxy = 0, sxx = 0; xs.forEach((xi, i) => { sxy += (xi - mx) * (v[i] - my); sxx += (xi - mx) ** 2; }); const b = sxy / sxx; for (let i = 0; i < n; i++) v[i] -= my + b * (i - mx); }
     else if (opts.detrend !== 'none') { const m = v.reduce((a, b) => a + b, 0) / n; for (let i = 0; i < n; i++) v[i] -= m; }
-    const W = WINDOWS[opts.window || 'hann'] || WINDOWS.rect;
+    const W = WINDOWS[opts.window || 'hann'];
     let wsum = 0, w2 = 0;
     for (let k = 0; k < n; k++) { const w = W(k, n); v[k] *= w; wsum += w; w2 += w * w; }
     const F = fft(v), half = Math.floor(n / 2) + 1, f = [], amp = [], phase = [];
@@ -90,33 +125,38 @@
       else if (opts.scaling === 'db') a = 20 * Math.log10(Math.max(a, 1e-300));
       f.push(k / (n * dt)); amp.push(a); phase.push(Math.atan2(F.im[k], F.re[k]) * 180 / Math.PI);
     }
-    return { f, amp, phase, re: F.re, im: F.im, dt, n };
+    return { f, amp, phase, re: F.re, im: F.im, dt, n, filled: gaps.filled };
   }
   /** Zero-phase FFT filter. opts: { type: 'low'|'high'|'band'|'stop', f1, f2 (cut-offs, 1/x units), smooth (taper width as a
    *  fraction of the cut-off; 0: ideal brick wall) }. */
   function fftFilter(y, dt, opts) {
-    const n = y.length, m = y.reduce((a, b) => a + b, 0) / n, F = fft(y.map(v => v - m)), t = opts.type || 'low';
+    opts = opts || {};
+    const t = oneOf(opts.type || 'low', ['low', 'high', 'band', 'stop'], 'filter type'), two = t === 'band' || t === 'stop';
     const f1 = +opts.f1, f2 = +opts.f2, tw = opts.smooth === undefined ? 0 : +opts.smooth;
-    const step = (f, c, up) => { if (!(tw > 0)) return up ? (f >= c ? 1 : 0) : (f <= c ? 1 : 0); const w = c * tw, z = (f - c) / w; const s = z <= -1 ? 0 : z >= 1 ? 1 : 0.5 + 0.5 * Math.sin(z * Math.PI / 2); return up ? s : 1 - s; };
-    for (let k = 0; k < n; k++) {
-      const f = Math.min(k, n - k) / (n * dt);
-      let g = 1;
-      if (t === 'low') g = step(f, f1, false);
-      else if (t === 'high') g = step(f, f1, true);
-      else if (t === 'band') g = step(f, Math.min(f1, f2), true) * step(f, Math.max(f1, f2), false);
-      else if (t === 'stop') g = 1 - step(f, Math.min(f1, f2), true) * step(f, Math.max(f1, f2), false);
-      F.re[k] *= g; F.im[k] *= g;
-    }
-    const keepMean = t === 'low' || t === 'stop';
-    const r = ifft(F.re, F.im);
-    return Array.from(r.re, v => v + (keepMean ? m : 0));
+    if (!(f1 >= 0 && f1 < Infinity) || (two && !(f2 >= 0 && f2 < Infinity))) throw new Error(two ? 'Both cut-off frequencies must be numbers of zero or more.' : 'The cut-off frequency must be a number of zero or more.');
+    if (!(dt > 0 && dt < Infinity)) throw new Error('The sampling interval must be a positive number.');
+    // missing values: filled for the filter (from their neighbours) and missing again in the result
+    const miss = Array.from(y, v => !fin(v));
+    if (miss.every(Boolean)) return Array.from(y, () => NaN);
+    const v = fillGaps(y, true).v, n = v.length, m = v.reduce((a, b) => a + b, 0) / n, F = fft(v.map(u => u - m));
+    const lo = Math.min(f1, f2), hi = Math.max(f1, f2);
+    const step = (f, c, up) => { if (!(tw > 0) || c === 0) return up ? (f >= c ? 1 : 0) : (f <= c ? 1 : 0); const w = c * tw, z = (f - c) / w; const s = z <= -1 ? 0 : z >= 1 ? 1 : 0.5 + 0.5 * Math.sin(z * Math.PI / 2); return up ? s : 1 - s; };
+    const gain = f => (t === 'low' ? step(f, f1, false) : t === 'high' ? step(f, f1, true) : t === 'band' ? step(f, lo, true) * step(f, hi, false) : 1 - step(f, lo, true) * step(f, hi, false));
+    for (let k = 0; k < n; k++) { const g = gain(Math.min(k, n - k) / (n * dt)); F.re[k] *= g; F.im[k] *= g; }
+    // the mean is frequency 0: it passes exactly as the filter passes frequency 0 (kept by a band from 0, removed by a
+    // stop band from 0)
+    const g0 = gain(0), r = ifft(F.re, F.im);
+    return Array.from(r.re, (u, i) => (miss[i] ? NaN : u + g0 * m));
   }
 
   // ---------------------------------------------------------------- smoothing
-  /** Adjacent averaging over `win` points (centred; the window shrinks at the ends). Missing values are skipped. */
+  /** Adjacent averaging over `win` points (centred; an even window has one point more before than after; the window
+   *  shrinks at the ends). Missing values are skipped. */
   function movingAverage(y, win) {
-    const h = Math.max(0, Math.floor((win | 0) / 2)), n = y.length, out = new Array(n);
-    for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - h); k <= Math.min(n - 1, i + h); k++) if (fin(y[k])) { s += y[k]; c++; } out[i] = c ? s / c : NaN; }
+    const w = Number(win);
+    if (!Number.isInteger(w) || w < 1) throw new Error('The averaging window must be a whole number of points, at least 1 (not ' + win + ').');
+    const before = Math.floor(w / 2), after = w - 1 - before, n = y.length, out = new Array(n);
+    for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - before); k <= Math.min(n - 1, i + after); k++) if (fin(y[k])) { s += y[k]; c++; } out[i] = c ? s / c : NaN; }
     return out;
   }
   /** Savitzky–Golay coefficients (as scipy.signal.savgol_coeffs with use='dot'). */
@@ -131,8 +171,11 @@
   }
   /** Savitzky–Golay smoothing (or derivative) with polynomial fits at the ends (scipy's mode='interp'). */
   function savgol(y, win, order, deriv, delta) {
-    win = Math.max(3, win | 0); if (win % 2 === 0) win++;
-    order = Math.min(order | 0, win - 1);
+    win = Number(win); order = Number(order); deriv = deriv === undefined || deriv === null ? 0 : Number(deriv); delta = delta === undefined || delta === null ? 1 : Number(delta);
+    if (!Number.isInteger(win) || win < 3 || win % 2 === 0) throw new Error('The Savitzky–Golay window must be an odd number of points, at least 3 (not ' + win + ').');
+    if (!Number.isInteger(order) || order < 0 || order >= win) throw new Error('The polynomial order must be a whole number smaller than the window (' + win + ').');
+    if (!Number.isInteger(deriv) || deriv < 0 || deriv > order) throw new Error('The derivative order must be a whole number no larger than the polynomial order (' + order + ').');
+    if (!(delta !== 0 && isFinite(delta))) throw new Error('The point spacing must be a number other than zero.');
     const n = y.length;
     if (n < win) throw new Error('Savitzky–Golay needs at least ' + win + ' points (the window).');
     const c = savgolCoeffs(win, order, deriv, delta), h = (win - 1) / 2, out = new Array(n);
@@ -162,7 +205,9 @@
   }
   /** Gaussian smoothing with a standard deviation of `sigma` points. */
   function gaussian(y, sigma) {
-    const h = Math.max(1, Math.ceil(3 * sigma)), n = y.length, out = new Array(n), w = [];
+    sigma = Number(sigma);
+    if (!(sigma > 0 && sigma < Infinity)) throw new Error('The Gaussian width σ must be a positive number of points.');
+    const n = y.length, h = Math.max(1, Math.min(n, Math.ceil(3 * sigma))), out = new Array(n), w = [];   // no wider than the data
     for (let k = -h; k <= h; k++) w.push(Math.exp(-0.5 * (k / sigma) ** 2));
     for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = -h; k <= h; k++) { const j = i + k; if (j >= 0 && j < n && fin(y[j])) { s += w[k + h] * y[j]; c += w[k + h]; } } out[i] = c ? s / c : NaN; }
     return out;
@@ -186,9 +231,13 @@
         const den = sw * sxx - sx * sx;
         fit[i] = Math.abs(den) > 1e-12 * sw * sxx ? (sy * sxx - sx * sxy + (sw * sxy - sx * sy) * xs[i]) / den : sy / sw;
       }
-      const res = ys.map((v, i) => Math.abs(v - fit[i])), med = res.slice().sort((a, b) => a - b)[Math.floor(n / 2)] || 1e-300;
-      rw = res.map(e => { const u = e / (6 * med); return u < 1 ? (1 - u * u) ** 2 : 0; });
       for (let i = 0; i < n; i++) out[idx[i]] = fit[i];
+      // robustness weights (bisquare) on 6 × the median absolute residual; when more than half of the points are fitted
+      // exactly that median is 0, and the mean absolute residual takes its place (a perfect fit needs no weights)
+      const res = ys.map((v, i) => Math.abs(v - fit[i]));
+      let med = res.slice().sort((a, b) => a - b)[Math.floor(n / 2)];
+      if (!(med > 0)) { med = res.reduce((a, e) => a + e, 0) / n; if (!(med > 0)) break; }
+      rw = res.map(e => { const u = e / (6 * med); return u < 1 ? (1 - u * u) ** 2 : 0; });
     }
     return out;
   }
@@ -203,10 +252,13 @@
     return d;
   }
   /** Running integral by the trapezoid rule, starting at 0. */
-  function cumtrapz(x, y) { const n = y.length, out = new Array(n); out[0] = 0; for (let i = 1; i < n; i++) out[i] = out[i - 1] + (x[i] - x[i - 1]) * (y[i] + y[i - 1]) / 2; return out; }
+  function cumtrapz(x, y) { const n = y.length, out = new Array(n); if (!n) return out; out[0] = 0; for (let i = 1; i < n; i++) out[i] = out[i - 1] + (x[i] - x[i - 1]) * (y[i] + y[i - 1]) / 2; return out; }
   /** Area under y(x) between a and b (trapezoid rule on the points, interpolated at the ends). */
   function area(x, y, a, b) {
-    const lo = a === undefined ? -Infinity : Math.min(a, b), hi = b === undefined ? Infinity : Math.max(a, b);
+    // between a and b; with one of them only, from a to the end or from the start to b
+    const has = v => typeof v === 'number' && v === v;
+    let lo = -Infinity, hi = Infinity;
+    if (has(a) && has(b)) { lo = Math.min(a, b); hi = Math.max(a, b); } else if (has(a)) lo = a; else if (has(b)) hi = b;
     let s = 0;
     for (let i = 1; i < x.length; i++) {
       let x0 = x[i - 1], x1 = x[i], y0 = y[i - 1], y1 = y[i];
@@ -224,9 +276,10 @@
   function prepare(x, y) {
     const idx = []; for (let i = 0; i < Math.min(x.length, y.length); i++) if (fin(x[i]) && fin(y[i])) idx.push(i);
     idx.sort((a, b) => x[a] - x[b]);
-    const X = [], Y = [];
-    for (const i of idx) { if (X.length && x[i] === X[X.length - 1]) { Y[Y.length - 1] = (Y[Y.length - 1] + y[i]) / 2; continue; } X.push(x[i]); Y.push(y[i]); }
-    return { X, Y };
+    // repeated x values: the mean of their y values
+    const X = [], sum = [], cnt = [];
+    for (const i of idx) { if (X.length && x[i] === X[X.length - 1]) { sum[sum.length - 1] += y[i]; cnt[cnt.length - 1]++; continue; } X.push(x[i]); sum.push(y[i]); cnt.push(1); }
+    return { X, Y: sum.map((v, k) => v / cnt[k]) };
   }
   const locate = (X, v) => { let lo = 0, hi = X.length - 1; if (v <= X[0]) return 0; if (v >= X[hi]) return hi - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (X[m] <= v) lo = m; else hi = m; } return lo; };
   function hermite(X, Y, D, v) {
@@ -272,6 +325,7 @@
   /** Interpolate y(x) at xi. method: 'linear' | 'spline' (natural cubic) | 'akima' | 'pchip' | 'nearest' | 'previous'.
    *  Outside the data: extrapolated for 'linear' and 'spline' when opts.extrapolate, otherwise NaN. */
   function interpolate(x, y, xi, method, opts) {
+    oneOf(method || 'linear', ['linear', 'spline', 'akima', 'pchip', 'nearest', 'previous'], 'interpolation method');
     const { X, Y } = prepare(x, y), n = X.length, ext = opts && opts.extrapolate;
     if (n < 2) throw new Error('Interpolation needs at least 2 points.');
     const meth = method === 'spline' && n < 3 ? 'linear' : method === 'akima' && n < 3 ? 'linear' : method || 'linear';
@@ -312,7 +366,11 @@
   /** Asymmetric least squares baseline (Eilers and Boelens): smoothness lambda, asymmetry p. */
   function baselineALS(y, opts) {
     opts = opts || {};
-    const n = y.length, lam = opts.lambda || 1e5, p = opts.p === undefined ? 0.01 : opts.p, iters = opts.iterations || 10;
+    const given = v => v !== undefined && v !== null && v !== '';
+    const n = y.length, lam = given(opts.lambda) ? Number(opts.lambda) : 1e5, p = given(opts.p) ? Number(opts.p) : 0.01, iters = given(opts.iterations) ? Number(opts.iterations) : 10;
+    if (!(lam >= 0 && lam < Infinity)) throw new Error('The smoothness λ must be a number of zero or more.');
+    if (!(p > 0 && p < 1)) throw new Error('The asymmetry p must be between 0 and 1.');
+    if (!Number.isInteger(iters) || iters < 1) throw new Error('The number of iterations must be a whole number, at least 1.');
     if (n < 5) return y.slice();
     const dd0 = new Float64Array(n), dd1 = new Float64Array(n), dd2 = new Float64Array(n);
     for (let j = 0; j < n; j++) dd0[j] = j === 0 || j === n - 1 ? 1 : j === 1 || j === n - 2 ? 5 : 6;
@@ -375,7 +433,9 @@
    *  width, left, right (x where the peak crosses half its prominence), height (y − baseline), area }]. */
   function findPeaks(x, y, opts) {
     opts = opts || {};
-    const sg = opts.sign < 0 ? -1 : 1, n = y.length, v = Array.from(y, t => (fin(t) ? sg * t : -Infinity));
+    // a missing value is a break in the data (NaN): no point next to one counts as a peak, and the search for a peak's
+    // bases stops there
+    const sg = opts.sign < 0 ? -1 : 1, n = y.length, v = Array.from(y, t => (fin(t) ? sg * t : NaN));
     let peaks = localMaxima(v);
     if (opts.minHeight !== undefined && opts.minHeight !== null && opts.minHeight !== '') peaks = peaks.filter(i => v[i] >= sg * opts.minHeight);
     const dx = n > 1 ? Math.abs(x[n - 1] - x[0]) / (n - 1) : 1;
@@ -409,7 +469,9 @@
       let ar = 0;
       const base = t => sg * (v[lb] + (v[rb] - v[lb]) * (x[t] - x[lb]) / ((x[rb] - x[lb]) || 1));
       for (let t = lb + 1; t <= rb; t++) ar += (x[t] - x[t - 1]) * ((sg * v[t] - base(t)) + (sg * v[t - 1] - base(t - 1))) / 2;
-      return { i, x: x[i], y: y[i], prominence: prom, leftBase: lb, rightBase: rb, widthPts: right - left, leftIp: left, rightIp: right, left: xAt(left), right: xAt(right), width: Math.abs(xAt(right) - xAt(left)), height: sg * (v[i] - (v[lb] + (v[rb] - v[lb]) * (x[i] - x[lb]) / ((x[rb] - x[lb]) || 1))), area: sg * ar };
+      // x may decrease (wavenumbers): the area does not change sign, and left and right are the smaller and larger x
+      const xl = xAt(left), xr = xAt(right), dir = x[rb] >= x[lb] ? 1 : -1;
+      return { i, x: x[i], y: y[i], prominence: prom, leftBase: lb, rightBase: rb, widthPts: right - left, leftIp: left, rightIp: right, left: Math.min(xl, xr), right: Math.max(xl, xr), width: Math.abs(xr - xl), height: sg * (v[i] - (v[lb] + (v[rb] - v[lb]) * (x[i] - x[lb]) / ((x[rb] - x[lb]) || 1))), area: sg * ar * dir };
     });
     if (opts.minProminence > 0) out = out.filter(p => p.prominence >= opts.minProminence);
     if (opts.minWidth > 0) out = out.filter(p => p.width >= opts.minWidth);
@@ -432,7 +494,13 @@
   function correlate(a, b) { return convolve(a, Array.from(b).reverse()); }
   /** Normalised autocorrelation for lags 0 … maxLag. */
   function autocorrelation(y, maxLag) {
-    const v = Array.from(y).filter(fin), n = v.length, m = v.reduce((s, t) => s + t, 0) / n, d = v.map(t => t - m), c0 = d.reduce((s, t) => s + t * t, 0), out = [];
+    // missing values inside the series count as the mean (they add nothing to the sums) so that the lags stay aligned;
+    // missing values at the ends are cut off
+    const g = Array.from(y, t => (fin(t) ? t : NaN));
+    let s0 = 0, e0 = g.length - 1;
+    while (s0 <= e0 && isNaN(g[s0])) s0++;
+    while (e0 >= s0 && isNaN(g[e0])) e0--;
+    const v = g.slice(s0, e0 + 1), f = v.filter(t => !isNaN(t)), n = v.length, m = f.reduce((s, t) => s + t, 0) / f.length, d = v.map(t => (isNaN(t) ? 0 : t - m)), c0 = d.reduce((s, t) => s + t * t, 0), out = [];
     for (let L = 0; L <= Math.min(maxLag === undefined ? n - 1 : maxLag, n - 1); L++) { let s = 0; for (let i = 0; i + L < n; i++) s += d[i] * d[i + L]; out.push(s / c0); }
     return out;
   }
@@ -447,17 +515,20 @@
   }
   /** Normalise: 'max' (largest |y| = 1), 'range' (0 … 1), 'zscore', 'area' (area 1), 'first' (first value 1). */
   function normalize(x, y, method) {
+    oneOf(method || 'max', ['max', 'range', 'zscore', 'area', 'first'], 'normalisation');
     const v = Array.from(y), f = v.filter(fin);
     if (!f.length) return v;
-    if (method === 'range') { const lo = Math.min(...f), hi = Math.max(...f); return v.map(t => (t - lo) / ((hi - lo) || 1)); }
+    let lo = Infinity, hi = -Infinity, amax = 0;
+    for (const t of f) { if (t < lo) lo = t; if (t > hi) hi = t; if (Math.abs(t) > amax) amax = Math.abs(t); }
+    if (method === 'range') return v.map(t => (t - lo) / ((hi - lo) || 1));
     if (method === 'zscore') { const m = f.reduce((a, b) => a + b, 0) / f.length, s = Math.sqrt(f.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, f.length - 1)) || 1; return v.map(t => (t - m) / s); }
     if (method === 'area') { const A = area(x, v) || 1; return v.map(t => t / A); }
     if (method === 'first') { const a = f[0] || 1; return v.map(t => t / a); }
-    const mx = Math.max(...f.map(Math.abs)) || 1;
+    const mx = amax || 1;
     return v.map(t => t / mx);
   }
   /** Unwrap a phase (degrees). */
-  function unwrap(ph) { const out = [ph[0]]; let off = 0; for (let i = 1; i < ph.length; i++) { const d = ph[i] - ph[i - 1]; if (d > 180) off -= 360; else if (d < -180) off += 360; out.push(ph[i] + off); } return out; }
+  function unwrap(ph) { if (!ph.length) return []; const out = [ph[0]]; let off = 0; for (let i = 1; i < ph.length; i++) { const d = ph[i] - ph[i - 1]; if (d > 180) off -= 360; else if (d < -180) off += 360; out.push(ph[i] + off); } return out; }
 
   BP.signal = { fft, ifft, WINDOWS, WINDOW_NAMES, interval, spectrum, fftFilter, movingAverage, savgolCoeffs, savgol, median, gaussian, lowess, derivative, cumtrapz, area,
     interpolate, resample, solvePenta, baselineALS, baselinePoly, baselineAnchors, localMaxima, findPeaks, convolve, correlate, autocorrelation, envelope, normalize, unwrap };

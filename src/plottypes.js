@@ -228,7 +228,14 @@
     if (d.yErr) { const lo = [], hi = []; for (let i = 0; i < d.y.length; i++) if (isFinite(d.y[i])) { const e = isFinite(d.yErr[i]) ? d.yErr[i] : 0; lo.push(d.y[i] - e); hi.push(d.y[i] + e); } const a = U.extent(lo), b = U.extent(hi); r.y = [Math.min(r.y[0], a[0]), Math.max(r.y[1], b[1])]; }
     if (d.xErr) { const lo = [], hi = []; for (let i = 0; i < d.x.length; i++) if (isFinite(d.x[i])) { const e = isFinite(d.xErr[i]) ? d.xErr[i] : 0; lo.push(d.x[i] - e); hi.push(d.x[i] + e); } const a = U.extent(lo), b = U.extent(hi); r.x = [Math.min(r.x[0], a[0]), Math.max(r.x[1], b[1])]; }
     if (d.y2) { const e = U.extent(d.y2); r.y = [Math.min(r.y[0], e[0]), Math.max(r.y[1], e[1])]; }
+    // the values closest to zero on each side, for log and reciprocal axes: [largest negative, smallest positive]
+    r.near = { x: nearZero([d.x]), y: nearZero(stack ? [stack.top] : [d.y, d.y2]) };
     return r;
+  }
+  function nearZero(arrays) {
+    let neg = -Infinity, pos = Infinity;
+    for (const a of arrays) if (a) for (let i = 0; i < a.length; i++) { const v = a[i]; if (v > 0) { if (v < pos) pos = v; } else if (v < 0 && v > neg) neg = v; }
+    return [neg, pos];
   }
 
   // ---------------------------------------------------------------- bars
@@ -249,7 +256,7 @@
     for (let i = 0; i < n; i++) {
       const xv = d.x[i];
       let lo = stk ? stk.base[i] : (st.baseline || 0), hi = stk ? stk.top[i] : d.y[i];
-      if (d.y2 && ctx.plot.type === 'floating') { lo = d.y[i]; hi = d.y2[i]; }
+      if (d.y2 && ctx.plot.type === 'floating') { lo = d.y[i]; hi = d.y2[i]; if (!isFinite(lo)) continue; }   // no low end: no bar (not one from the frame's edge)
       if (!isFinite(xv) || !isFinite(hi)) continue;
       const p0 = posA.toPx(xv + g.shift - g.each / 2), p1 = posA.toPx(xv + g.shift + g.each / 2);
       let v0 = valA.toPx(lo), v1 = valA.toPx(hi);
@@ -260,11 +267,16 @@
       P.rect(r.x, r.y, r.w, r.h, { fill: fillC, fillOpacity: st.barOpacity === undefined ? 1 : st.barOpacity, stroke: st.edge ? darker(fillC) : 'none', width: Math.max(0.4, st.lw * 0.6) });
       const cx = horizontal ? v1 : (p0 + p1) / 2, cy = horizontal ? (p0 + p1) / 2 : v1;
       ctx.hits.push({ x: cx, y: cy, i, vx: xv, vy: d.y[i], r });
-      if (d.yErr && isFinite(d.yErr[i]) && !horizontal) {
-        const e0 = ay.toPx(hi - (st.errPlusOnly ? 0 : d.yErr[i])), e1 = ay.toPx(hi + d.yErr[i]), cap = Math.min(st.errCap, r.w / 3), col = st.errColor || '#000000';
-        P.line(cx, e0, cx, e1, { stroke: col, width: Math.max(0.5, st.lw * 0.7) });
-        P.line(cx - cap, e1, cx + cap, e1, { stroke: col, width: Math.max(0.5, st.lw * 0.7) });
-        if (!st.errPlusOnly) P.line(cx - cap, e0, cx + cap, e0, { stroke: col, width: Math.max(0.5, st.lw * 0.7) });
+      if (d.yErr && isFinite(d.yErr[i]) && d.yErr[i] !== 0) {
+        // along the value axis: up and down for columns, left and right for horizontal bars
+        const e0 = valA.toPx(hi - (st.errPlusOnly ? 0 : d.yErr[i])), e1 = valA.toPx(hi + d.yErr[i]), cap = Math.min(st.errCap, (horizontal ? r.h : r.w) / 3), col = st.errColor || '#000000', ew = Math.max(0.5, st.lw * 0.7);
+        if (horizontal) {
+          if (isFinite(e1)) { P.line(isFinite(e0) ? e0 : v1, cy, e1, cy, { stroke: col, width: ew }); P.line(e1, cy - cap, e1, cy + cap, { stroke: col, width: ew }); }
+          if (!st.errPlusOnly && isFinite(e0)) P.line(e0, cy - cap, e0, cy + cap, { stroke: col, width: ew });
+        } else {
+          if (isFinite(e1)) { P.line(cx, isFinite(e0) ? e0 : v1, cx, e1, { stroke: col, width: ew }); P.line(cx - cap, e1, cx + cap, e1, { stroke: col, width: ew }); }
+          if (!st.errPlusOnly && isFinite(e0)) P.line(cx - cap, e0, cx + cap, e0, { stroke: col, width: ew });
+        }
       }
       if (st.labels) { const txt = d.labels ? d.labels[i] : U.fmt(d.y[i], 4), sz = st.labelSize || ctx.env.fs * 0.75; if (horizontal) P.text(v1 + 2, cy, txt, { size: sz, family: ctx.env.fam, color: ctx.env.fg, base: 'middle' }); else P.text(cx, v1 - 3, txt, { size: sz, family: ctx.env.fam, color: ctx.env.fg, anchor: 'middle' }); }
     }
@@ -272,7 +284,15 @@
   function rangeBars(d, p, layer, stack, horizontal) {
     let y = stack ? U.extent(Array.from(stack.top).concat(Array.from(stack.base))) : U.extent(d.y);
     if (d.y2) { const e = U.extent(d.y2); y = [Math.min(y[0], e[0]), Math.max(y[1], e[1])]; }
-    if (d.yErr) { const hi = []; for (let i = 0; i < d.y.length; i++) if (isFinite(d.y[i]) && isFinite(d.yErr[i])) hi.push(d.y[i] + d.yErr[i]); y = [y[0], Math.max(y[1], U.extent(hi)[1])]; }
+    if (d.yErr) {
+      const plusOnly = p.style && p.style.errPlusOnly, ends = [];
+      for (let i = 0; i < d.y.length; i++) {
+        const tip = stack ? stack.top[i] : d.y2 && p.type === 'floating' ? d.y2[i] : d.y[i], e = d.yErr[i];
+        if (isFinite(tip) && isFinite(e)) { ends.push(tip + e); if (!plusOnly) ends.push(tip - e); }
+      }
+      const e = U.extent(ends);
+      if (e[0] <= e[1]) y = [Math.min(y[0], e[0]), Math.max(y[1], e[1])];
+    }
     const base = (p.style && p.style.baseline) || 0;
     if (p.type !== 'floating') y = [Math.min(y[0], base), Math.max(y[1], base)];
     const xs = U.extent(d.x), sorted = Array.from(d.x).filter(isFinite).sort((a, b) => a - b);
@@ -372,7 +392,8 @@
     const n = h.counts.reduce((a, b) => a + b, 0), w = h.edges[1] - h.edges[0];
     const scale = st.normalize === 'density' ? 1 / (n * w) : st.normalize === 'percent' ? 100 / n : st.normalize === 'probability' ? 1 / n : 1;
     let vals = h.counts.map(c => c * scale);
-    if (st.cumulative) { let acc = 0; vals = vals.map(v => (acc += v)); }
+    // cumulative: a density adds up bin areas (density × width), so that it ends at 1
+    if (st.cumulative) { let acc = 0; vals = vals.map(v => (acc += st.normalize === 'density' ? v * w : v)); }
     return (d._bins = { edges: h.edges, vals, n, w, scale });
   }
   function drawHistogram(ctx) {
@@ -384,8 +405,10 @@
       P.rect(x0, Math.min(y0, y1), x1 - x0, Math.abs(y1 - y0), { fill: st.fill, fillOpacity: st.barOpacity === undefined ? 0.85 : st.barOpacity, stroke: st.edge ? darker(st.fill) : 'none', width: 0.5 });
       ctx.hits.push({ x: (x0 + x1) / 2, y: y1, i, vx: (b.edges[i] + b.edges[i + 1]) / 2, vy: v, label: 'bin ' + U.fmt(b.edges[i], 5) + ' – ' + U.fmt(b.edges[i + 1], 5) + ': ' + U.fmt(v, 5), r: { x: x0, y: Math.min(y0, y1), w: x1 - x0, h: Math.abs(y1 - y0) } });
     });
-    if (st.curve && !st.cumulative) {
-      const x = Array.from(d.y).filter(isFinite), dist = st.curveDist || 'normal', D2 = S().DIST[dist], par = S().fitDistribution(dist, x), pts = [];
+    let par = null;
+    if (st.curve && !st.cumulative) { try { par = S().fitDistribution(st.curveDist || 'normal', Array.from(d.y).filter(isFinite)); } catch (e) { par = null; } }   // data the distribution cannot fit: no curve
+    if (par) {
+      const D2 = S().DIST[st.curveDist || 'normal'], pts = [];
       const lo = b.edges[0], hi = b.edges[b.edges.length - 1];
       for (let k = 0; k <= 200; k++) { const xv = lo + (hi - lo) * k / 200, dens = D2.pdf(xv, ...par); pts.push(ax.toPx(xv), ay.toPx(dens * b.n * b.w * b.scale)); }
       P.polyline(pts.filter(isFinite).length === pts.length ? pts : pts.map(v => (isFinite(v) ? v : 0)), { stroke: st.curveColor || '#d62728', width: st.lw * 1.2 });
@@ -443,7 +466,19 @@
     if (gridMemo.length > 6) gridMemo.pop();
     return grid;
   }
-  const zRange = (g, st) => { if (st.zmin !== undefined && st.zmax !== undefined && st.zmax > st.zmin) return [st.zmin, st.zmax]; return U.extent(g.z); };
+  /** The colour scale's range: the limits the user set (either or both), the data for the rest. */
+  function colourRange(ext, st) {
+    const a = Number.isFinite(st.zmin), b = Number.isFinite(st.zmax);
+    let lo = a ? st.zmin : ext[0], hi = b ? st.zmax : ext[1];
+    if (!(hi > lo)) {
+      if (a && b) return ext;   // limits the wrong way round: the data's
+      if (a && !b) hi = lo + (Math.abs(lo) || 1);
+      else if (b && !a) lo = hi - (Math.abs(hi) || 1);
+      else return ext;
+    }
+    return [lo, hi];
+  }
+  const zRange = (g, st) => colourRange(U.extent(g.z), st);
   function drawHeatmap(ctx) {
     const { P, d, st, ax, ay } = ctx, g = gridOf(d, st);
     if (!g) return;
@@ -524,7 +559,9 @@
   function drawVector(ctx) {
     const { P, d, st, ax, ay, frame } = ctx, n = d.x.length, col = st.color, w = Math.max(0.5, st.lw * 0.8);
     // magnitudes are scaled so that the longest arrow is about the spacing of the points
-    const mmax = d.mag ? Math.max(1e-300, ...Array.from(d.mag).filter(isFinite).map(Math.abs)) : 1;
+    let mmax = 1e-300;
+    if (d.mag) for (let i = 0; i < d.mag.length; i++) { const v = Math.abs(d.mag[i]); if (v > mmax && v < Infinity) mmax = v; }
+    else mmax = 1;
     const sc = (st.vectorScale || 1) * 0.9 * Math.sqrt(frame.w * frame.h / Math.max(1, n)) / mmax / ctx.env.fs;
     for (let i = 0; i < n; i++) {
       const X = ax.toPx(d.x[i]), Y = ay.toPx(d.y[i]);
@@ -567,7 +604,7 @@
     bar: { name: 'Bar (horizontal)', group: 'Bars and pies', needs: ['y'], horizontal: true, range: (d, p, l, s) => rangeBars(d, p, l, s, true), draw: c => drawBars(c, true) },
     floating: { name: 'Floating column (low–high)', group: 'Bars and pies', needs: ['y', 'y2'], range: (d, p, l, s) => rangeBars(d, p, l, s, false), draw: c => drawBars(c, false) },
     histogram: { name: 'Histogram', group: 'Statistics', needs: ['y'], defaults: { edge: true },
-      range: (d, p, l) => { const st = style(p, '#000'); const b = bins(d, st); const y = Math.max(...b.vals); return { x: [b.edges[0], b.edges[b.edges.length - 1]], y: [0, st.curve ? y * 1.1 : y] }; }, draw: drawHistogram },
+      range: (d, p, l) => { const st = style(p, '#000'); const b = bins(d, st); const y = U.extent(b.vals)[1] || 0; return { x: [b.edges[0], b.edges[b.edges.length - 1]], y: [0, st.curve ? y * 1.1 : y] }; }, draw: drawHistogram },
     box: { name: 'Box plot', group: 'Statistics', needs: ['y'], categorical: true, defaults: { fillOpacity: 0.45 }, range: categoricalRange, draw: drawBox },
     violin: { name: 'Violin plot', group: 'Statistics', needs: ['y'], categorical: true, defaults: { fillOpacity: 0.5 },
       range: d => { const r = categoricalRange(d); const pad = (r.y[1] - r.y[0]) * 0.15; return { x: r.x, y: [r.y[0] - pad, r.y[1] + pad] }; }, draw: drawViolin },
@@ -575,7 +612,7 @@
     qq: { name: 'Normal Q–Q plot', group: 'Statistics', needs: ['y'], defaults: { lineStyle: 'none' },
       range: d => { const s = Array.from(d.y).filter(isFinite), n = s.length; return { x: [S().qnorm(0.625 / (n + 0.25)), S().qnorm((n - 0.375) / (n + 0.25))], y: U.extent(s) }; }, draw: drawQQ, xTitle: 'Theoretical quantiles (normal)' },
     ecdf: { name: 'Empirical CDF', group: 'Statistics', needs: ['y'], range: d => ({ x: U.extent(d.y), y: [0, 1] }), draw: drawECDF, yTitle: 'Cumulative probability' },
-    kde: { name: 'Kernel density', group: 'Statistics', needs: ['y'], defaults: { symbol: 'none' }, range: (d, p) => { const k = S().kde(d.y, { bw: p.style && p.style.bandwidth, points: 120 }); return { x: [k.x[0], k.x[k.x.length - 1]], y: [0, Math.max(...k.y)] }; }, draw: drawKDE, yTitle: 'Density' },
+    kde: { name: 'Kernel density', group: 'Statistics', needs: ['y'], defaults: { symbol: 'none' }, range: (d, p) => { const k = S().kde(d.y, { bw: p.style && p.style.bandwidth, points: 120 }); return { x: [k.x[0], k.x[k.x.length - 1]], y: [0, U.extent(k.y)[1] || 0] }; }, draw: drawKDE, yTitle: 'Density' },
     heatmap: { name: 'Heat map', group: 'Contour and maps', needs: ['matrix|xyz'], colormapped: true, tight: true, range: (d, pl) => { const g = gridOf(d, pl && pl.style); if (!g) return null; const dx = g.nx > 1 ? (g.x1 - g.x0) / (g.nx - 1) / 2 : 0.5, dy = g.ny > 1 ? (g.y1 - g.y0) / (g.ny - 1) / 2 : 0.5; return { x: [g.x0 - dx, g.x1 + dx], y: [g.y0 - dy, g.y1 + dy] }; }, draw: drawHeatmap },
     contour: { name: 'Contour (filled)', group: 'Contour and maps', needs: ['matrix|xyz'], colormapped: true, tight: true, range: (d, pl) => { const g = gridOf(d, pl && pl.style); return g ? { x: [g.x0, g.x1], y: [g.y0, g.y1] } : null; }, draw: drawContour },
     vector: { name: 'Vectors (XYAM or XYXY)', group: 'Contour and maps', needs: ['y', 'angle|x2'], range: d => ({ x: U.extent(d.x2 ? Array.from(d.x).concat(Array.from(d.x2)) : d.x), y: U.extent(d.y2 ? Array.from(d.y).concat(Array.from(d.y2)) : d.y) }), draw: drawVector },
@@ -590,7 +627,7 @@
     line3d: { name: '3D line (trajectory)', group: '3D', needs: ['y', 'z'], layer: '3d', defaults: { symbol: 'none' } },
     surface: { name: '3D surface', group: '3D', needs: ['matrix|xyz'], layer: '3d', colormapped: true }
   };
-  const cRange = (d, st) => (st.zmin !== undefined && st.zmax !== undefined && st.zmax > st.zmin ? [st.zmin, st.zmax] : U.extent(d.color || d.z || [0, 1]));
+  const cRange = (d, st) => colourRange(U.extent(d.color || d.z || [0, 1]), st);
 
   // ---------------------------------------------------------------- legends and colour bars
   function swatch(P, it, x, y, w, size, env) {
@@ -649,7 +686,10 @@
     if (!p) return;
     const { P, env, frame, out } = c, d = resolve(env.project, p, c.layer), st = style(p, '#000', env), hits = [];
     out.plots = [{ id: p.id, points: hits }];
-    const vals = Array.from(d.y).map(v => (isFinite(v) && v > 0 ? v : 0)), tot = vals.reduce((a, b) => a + b, 0);
+    const raw = Array.from(d.y), vals = raw.map(v => (isFinite(v) && v > 0 ? v : 0)), tot = vals.reduce((a, b) => a + b, 0);
+    // a slice cannot be negative: such values are left out, and the screen says so (exports stay clean)
+    const neg = raw.filter(v => v < 0).length;
+    if (neg && !(env.opts && env.opts.export)) P.text(frame.x + frame.w / 2, frame.y + frame.h - env.fs * 0.4, neg + (neg === 1 ? ' value below zero is' : ' values below zero are') + ' left out: a pie shows values above zero.', { size: env.fs * 0.8, family: env.fam, color: '#888888', anchor: 'middle' });
     if (!tot) return;
     const legendW = c.layer.legend.show ? Math.min(frame.w * 0.4, env.fs * 9) : 0;
     const cx = frame.x + (frame.w - legendW) / 2, cy = frame.y + frame.h / 2, R = Math.min(frame.w - legendW, frame.h) / 2 * 0.82, hole = (p.type === 'doughnut' ? (st.hole || 0.5) : 0) * R;
@@ -665,7 +705,8 @@
       const mid = a + da / 2, lr = hole > 0 ? (R + hole) / 2 : R * 0.65;
       const label = st.pieLabels === 'value' ? U.fmt(v, 4) : st.pieLabels === 'none' ? '' : (100 * v / tot).toFixed(1) + '%';
       if (label && da > 0.15) P.text(cx + lr * Math.cos(mid), cy + lr * Math.sin(mid), label, { size: env.fs * 0.85, family: env.fam, color: U.luminance(col) > 0.45 ? '#000000' : '#ffffff', anchor: 'middle', base: 'middle' });
-      hits.push({ x: cx + lr * Math.cos(mid), y: cy + lr * Math.sin(mid), i, vx: i + 1, vy: v, label: (d.labels ? d.labels[i] : d.cats ? d.cats[i] : 'Slice ' + (i + 1)) + ': ' + U.fmt(v, 6) + ' (' + (100 * v / tot).toFixed(1) + '%)' });
+      const name = d.labels ? d.labels[i] : d.cats ? d.cats[i] : 'Slice ' + (i + 1);
+      hits.push({ x: cx + lr * Math.cos(mid), y: cy + lr * Math.sin(mid), i, vx: i + 1, vy: raw[i], label: name + ': ' + (raw[i] < 0 ? U.fmt(raw[i], 6) + ' (left out: below zero)' : U.fmt(v, 6) + ' (' + (100 * v / tot).toFixed(1) + '%)') });
       a += da;
     });
   }

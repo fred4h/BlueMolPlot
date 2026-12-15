@@ -95,8 +95,8 @@
     const L = g.layers[0];
     L.legend.show = false;
     L.plots.push(G.newPlot('scatter', { x: { book: b.id, sheet: s.id, col: cx.id }, y: { book: b.id, sheet: s.id, col: cy.id } }, { style: { symbolSize: 3.5, color: '#1f77b4' } }));
-    if (f) L.plots.push(G.newPlot('function', { fn: f, range: [Math.min(...x), Math.max(...x)], n: 300 }, { style: { color: '#d62728', lineWidth: 1.6 } }));
-    for (const e of extra || []) L.plots.push(G.newPlot('function', { fn: e, range: [Math.min(...x), Math.max(...x)], n: 300 }, { style: { color: '#2ca02c', lineWidth: 0.9, lineStyle: 'dash' } }));
+    if (f) L.plots.push(G.newPlot('function', { fn: f, range: U.extent(x), n: 300 }, { style: { color: '#d62728', lineWidth: 1.6 } }));
+    for (const e of extra || []) L.plots.push(G.newPlot('function', { fn: e, range: U.extent(x), n: 300 }, { style: { color: '#2ca02c', lineWidth: 0.9, lineStyle: 'dash' } }));
     return G.toSVG(p, g);
   }
   function setSvg(el, svg) { el.innerHTML = svg; }   // markup made by BluePlot's own SVG painter (text escaped there)
@@ -199,7 +199,7 @@
       if (res.peaks) blocks.push(table(['Peak', 'Centre', 'SE', 'Height', 'SE', 'FWHM', 'Area'], res.peaks.map((p, i) => [String(i + 1), p.center, p.seCenter, p.height, p.seHeight, p.fwhm, p.area])));
       log('Fit: ' + res.name, blocks, cv.name);
       const fn = F.formulaWithValues(res);
-      const lo = Math.min(...d.x), hi = Math.max(...d.x);
+      const [lo, hi] = U.extent(d.x);
       let graph = cv.graph, layer = cv.layer;
       if (!graph && (out.includes('curve') || out.includes('conf') || out.includes('pred'))) {
         // fitted from a sheet: a new graph of the data with the fit
@@ -277,7 +277,7 @@
       const v = f.values(), cv = list[+v.curve], d = xyOf(cv, rangeOf(v));
       let y = d.y;
       if (v.smooth > 2 && d.y.length > v.smooth) y = SG.savgol(d.y, v.smooth | 1, 2);
-      const yr = Math.max(...y) - Math.min(...y);
+      const ext = U.extent(y), yr = ext[1] - ext[0];
       found = SG.findPeaks(d.x, y, { sign: +v.sign, minProminence: v.prom !== null ? v.prom : 0.05 * yr, minDistance: v.dist || 0, minWidth: v.width || 0, max: v.max || 0 });
       info.textContent = found.length + ' ' + (+v.sign < 0 ? 'valley' : 'peak') + (found.length === 1 ? '' : 's') + ' found.';
       setSvg(prev, previewSvg(d.x, d.y, null));
@@ -348,7 +348,7 @@
       if (v.method === 'sg') out = SG.savgol(d.y, v.win | 0, v.order | 0);
       else if (v.method === 'avg') out = SG.movingAverage(d.y, v.win | 0);
       else if (v.method === 'median') out = SG.median(d.y, v.win | 0);
-      else if (v.method === 'gauss') out = SG.gaussian(d.y, v.sigma || 3);
+      else if (v.method === 'gauss') out = SG.gaussian(d.y, v.sigma === null || v.sigma === undefined ? 3 : v.sigma);
       else if (v.method === 'lowess') out = SG.lowess(d.x, d.y, v.frac || 0.1, 2);
       else { const dt = SG.interval(d.x); if (typeof dt !== 'number') throw new Error('The FFT filter needs evenly spaced X values.'); out = SG.fftFilter(d.y, dt, { type: 'low', f1: v.cut || 0.1 / dt, smooth: 0.1 }); }
       return { v, cv, d, out };
@@ -433,7 +433,7 @@
     const run = () => {
       const v = f.values(), cv = list[+v.curve], d = xyOf(cv);
       let base;
-      if (v.method === 'als') base = SG.baselineALS(d.y, { lambda: v.lambda || 1e5, p: v.p === null ? 0.01 : v.p });
+      if (v.method === 'als') base = SG.baselineALS(d.y, { lambda: v.lambda === null || v.lambda === undefined ? 1e5 : v.lambda, p: v.p === null ? 0.01 : v.p });
       else if (v.method === 'poly') base = SG.baselinePoly(d.x, d.y, v.order || 2);
       else { const xs = (v.anchors || '').split(/[,;\s]+/).filter(Boolean).map(t => U.parseNum(t)).filter(isFinite); if (!xs.length) throw new Error('Give one or more X positions where the data is only baseline.'); base = SG.baselineAnchors(d.x, d.y, xs, v.interp, 5); }
       return { v, cv, d, base };
@@ -542,8 +542,10 @@
     if (r !== 'ok') return;
     const v = f.values();
     app.commit('Frequency counts', () => {
+      const notes = [];
       for (const col of cols) {
         const hs = S.histogram(Array.from(D.numbers(col)), { bins: v.bins || undefined, width: v.width || undefined, min: v.min === null ? undefined : v.min, max: v.max === null ? undefined : v.max });
+        if (hs.below || hs.above) notes.push(label(col) + ': ' + [hs.below ? hs.below + ' value' + (hs.below > 1 ? 's' : '') + ' below ' + v.min : '', hs.above ? hs.above + ' value' + (hs.above > 1 ? 's' : '') + ' above ' + v.max : ''].filter(Boolean).join(' and ') + ' left out (outside the range you chose); the percentages are of the values counted.');
         const n = hs.counts.reduce((a, b) => a + b, 0);
         let acc = 0;
         const sh = D.newSheet('Freq ' + col.name, 0);
@@ -556,6 +558,7 @@
         D.addColumn(sh, { longName: 'Percent', units: '%', data: hs.counts.map(k => 100 * k / n) });
         c.book.activeSheet = c.book.sheets.length - 1;
       }
+      if (notes.length) log('Frequency counts', notes.map(t => txt(t, 'warn')), c.book.name);
     });
   }
   function normalityTests() {
@@ -678,7 +681,10 @@
   }
   function grubbsTest() {
     const c = sheetCtx(), cols = numCols(c, 1), rows = [];
-    for (const col of cols) { const r = S.grubbs(Array.from(D.numbers(col))); rows.push([label(col), r.n, r.suspect, r.g, r.critical05, pval(r.p), r.p < 0.05 ? 'outlier' : 'not an outlier']); }
+    for (const col of cols) {
+      try { const r = S.grubbs(Array.from(D.numbers(col))); rows.push([label(col), r.n, r.suspect, r.g, r.critical05, pval(r.p), r.p < 0.05 ? 'outlier' : 'not an outlier']); }
+      catch (e) { rows.push([label(col), D.numbers(col).filter(isFinite).length, '—', '—', '—', '—', e.message]); }
+    }
     app.commit("Grubbs' test", () => log("Grubbs' outlier test", [table(['Data', 'N', 'Most extreme value', 'G', 'G critical (α = 0.05)', 'p', 'Verdict'], rows)], c.book.name));
   }
   async function distFitDialog() {
@@ -689,13 +695,17 @@
     const blocks = [];
     for (const col of cols) {
       const x = Array.from(D.numbers(col)).filter(isFinite).sort((a, b) => a - b), n = x.length, rows = [];
+      const failed = [];
       for (const k of f.values().dist) {
-        const dd = S.DIST[k], p = S.fitDistribution(k, x);
+        const dd = S.DIST[k];
+        let p;
+        try { p = S.fitDistribution(k, x); } catch (e) { failed.push([dd.name, e.message, '—', '—', '—']); continue; }
         let ll = 0, dks = 0;
         for (let i = 0; i < n; i++) { ll += Math.log(Math.max(1e-300, dd.pdf(x[i], ...p))); const F0 = dd.cdf(x[i], ...p); dks = Math.max(dks, (i + 1) / n - F0, F0 - i / n); }
         rows.push([dd.name, dd.params.map((nm, j) => nm + ' = ' + num(p[j], 5)).join(', '), ll, -2 * ll + 2 * p.length, dks]);
       }
       rows.sort((a, b) => a[3] - b[3]);
+      rows.push(...failed);
       blocks.push(txt(label(col) + ' (n = ' + n + '); best first, by AIC'), table(['Distribution', 'Parameters', 'Log-likelihood', 'AIC', 'KS distance D'], rows));
     }
     app.commit('Fit distribution', () => log('Distribution fits', blocks, c.book.name));
@@ -711,9 +721,9 @@
       { key: 'n', label: 'Rows', type: 'number', placeholder: 'as many as the other columns', step: 1 },
       { type: 'note', text: 'Columns: ' + names + ' (or col("long name")) · i = row number, n = rows · A[i-1] = the row above · functions: sin cos tan exp ln log sqrt abs round(x,d) min max mean sum sd median rand() randn() if(c,a,b) pi …' }]);
     const prev = h('div.dlg-note.mono');
-    const showPrev = () => { try { const v = f.values(), n = v.n || Math.max(D.rowCount(sheet), 10); const vals = BP.formula.evalColumn(v.formula, Math.min(n, 6), name => colArr(name), { columns: nm => !!findCol(nm) }); prev.textContent = 'First values: ' + vals.map(x => U.fmt(x, 6)).join(', '); } catch (e) { prev.textContent = e.message; } };
-    const findCol = nm => sheet.columns.find(x => x.name === nm || x.longName === nm);
-    const colArr = nm => { const c2 = findCol(nm); return c2 ? Array.from(D.numbers(c2)) : null; };
+    // the preview computes the whole column (so that mean(A) and the like are right) and shows its first values
+    const showPrev = () => { try { const v = f.values(), n = v.n || Math.max(D.rowCount(sheet), 10); const vals = BP.formula.evalColumn(v.formula, n, D.formulaReader(findCol), { columns: nm => !!findCol(nm) }).slice(0, 6); prev.textContent = 'First values: ' + vals.map(x => U.fmt(x, 6)).join(', '); } catch (e) { prev.textContent = e.message; } };
+    const findCol = D.columnFinder(sheet);
     f.onChange(showPrev);
     const r = await dialog({ title: 'Set column values: ' + col.name, body: h('div', { style: { display: 'grid', gap: '9px' } }, f.el, prev), buttons: [{ label: 'Help', value: 'help' }, { label: 'Cancel', value: null }, { label: 'OK', value: 'ok', primary: true }], onOpen: showPrev,
       validate: v => { if (v !== 'ok') return ''; try { BP.formula.compile(f.values().formula, { columns: nm => !!findCol(nm) }); return ''; } catch (e) { return e.message; } } });
@@ -723,7 +733,7 @@
     app.commit('Set values of ' + col.name, () => {
       const n = v.n || Math.max(D.rowCount(sheet), 1);
       if (v.keep) { col.formula = v.formula.trim(); col.formulaRows = v.n || 0; const res = D.recalc(sheet); if (res.errors[col.name]) throw new Error(res.errors[col.name]); }
-      else { col.formula = ''; col.data = BP.formula.evalColumn(v.formula, n, colArr, { columns: nm => !!findCol(nm) }); D.trimTail(col); D.recalc(sheet); }
+      else { col.formula = ''; col.data = BP.formula.evalColumn(v.formula, n, D.formulaReader(findCol), { columns: nm => !!findCol(nm) }); if (col.type === 'text') col.type = 'num'; D.trimTail(col); D.recalc(sheet); }
     });
     void book;
   }

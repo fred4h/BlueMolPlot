@@ -332,4 +332,20 @@ check('text: BluePlot markup characters are escaped', T('x^2_1') === 'x\\^2\\_1'
   check('fixture: origin_sample.opj is the one this test writes', Buffer.compare(write('origin_sample.opj', sampleOpj()), sampleOpj()) === 0);
   check('fixture: origin_sample.opju is the one this test writes', Buffer.compare(write('origin_sample.opju', sampleOpju()), sampleOpju()) === 0);
 }
+// ---- fixes from the December 2026 bug hunt
+{
+  // names with underscores: the book "Book" with the column "my_col", and a matrix window called "My_Matrix"
+  const parts = [opjHead(9.2)];
+  parts.push(dataset('Book_A', 0x6001, 8, doubles([1, 2, 3]), 3), dataset('Book_my_col', 0x6001, 8, doubles([4, 5, 6]), 3), dataset('My_Matrix', 0x6001, 8, doubles([1, 2, 3, 4, 5, 6]), 6), END);
+  parts.push(windowHeader('Book'), layer(rec(0x110, []), [], [columnRecord('A', 3, 0), columnRecord('my_col', 0, 0)]), END);
+  parts.push(windowHeader('My_Matrix'), layer(rec(0x110, [[0x2B, 'i16', 3], [0x52, 'i16', 2]]), [], []), END, END);
+  parts.push(Buffer.from([0, 0, 0, 0, 10]), END, END);
+  const q = O.parse(B(...parts), 'names.opj');
+  const bk = q.windows.find(w => w.name === 'Book'), mx = q.windows.find(w => w.name === 'My_Matrix');
+  check('opj: a column name with an underscore stays in its book', q.windows.length === 2 && bk && bk.kind === 'book' && bk.sheets[0].columns.map(c => c.name + '=' + c.data.join('|')).join() === 'A=1|2|3,my_col=4|5|6', q.windows.map(w => w.kind + ':' + w.name));
+  check('opj: a matrix window with an underscore in its name', mx && mx.kind === 'matrix' && mx.nx === 3 && mx.ny === 2 && mx.z[5] === 6, mx && [mx.kind, mx.nx, mx.ny]);
+  // a file cut inside its data still says that it is incomplete
+  const full = sampleOpj(), cut = O.parse(full.subarray(0, Math.floor(full.length * 0.1)), 'cut.opj');
+  check('opj: a file cut inside its data says so', cut.importInfo.warnings.some(w => /could not be read/.test(w)), cut.importInfo.warnings);
+}
 done('origin');

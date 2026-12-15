@@ -1,10 +1,11 @@
 /* BluePlot — DEFLATE decoding (RFC 1951), gzip and zlib wrappers, and ZIP archives (read and write), BP.zip.
  * Written from the format descriptions (RFC 1950-1952, PKWARE APPNOTE). Used for Excel (.xlsx) and OpenDocument
  * (.ods) files, which are ZIP archives of XML, and for compressed project files. Writing uses BP.imagex.deflate.
- *   inflate(bytes)           raw DEFLATE stream -> Uint8Array
- *   gunzip(bytes), unzlib(bytes)
+ *   inflate(bytes)           raw DEFLATE stream -> Uint8Array (an error when the stream is damaged or cut short)
+ *   gunzip(bytes), unzlib(bytes)   check their headers, CRC-32 / Adler-32 and sizes; gunzip reads every member
  *   gzip(bytes, level)
- *   readZip(bytes)           -> { names: [...], get(name) -> Uint8Array | null, text(name) -> string | null }
+ *   readZip(bytes)           -> { names: [...], get(name) -> Uint8Array | null, text(name) -> string | null };
+ *                               get checks each file's size and CRC-32
  *   writeZip(entries)        entries [{name, data: Uint8Array | string, store?}] -> Uint8Array */
 (function (BP) {
   'use strict';
@@ -42,9 +43,11 @@
     return (FIXED = { lit: table(l), dist: table(new Array(30).fill(5)) });
   }
 
-  function inflate(src, sizeHint) {
+  /** Raw DEFLATE: { out, end } with end the number of bytes of src the stream used. A size hint (from a file's
+   *  header, which may be damaged) is capped at what src can hold: DEFLATE packs at most 1032 bytes into one. */
+  function inflateRaw(src, sizeHint) {
     let pos = 0, bit = 0, buf = 0;
-    let out = new Uint8Array(Math.max(1024, sizeHint || src.length * 4)), op = 0;
+    let out = new Uint8Array(Math.max(1024, Math.min(sizeHint || src.length * 4, src.length * 1032 + 1024))), op = 0;
     const need = n => {   // bytes past the end read as zeros (a last code may be shorter than the lookahead)
       while (bit < n) {
         if (pos >= src.length + 4) throw new Error('The compressed data ends too early.');
@@ -67,7 +70,9 @@
       if (type === 0) {
         pos -= bit >> 3; buf = 0; bit = 0;                    // to the byte boundary; whole bytes read ahead go back
         if (pos + 4 > src.length) throw new Error('The compressed data ends too early.');
-        const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+        const len = src[pos] | (src[pos + 1] << 8);
+        if ((len ^ 0xffff) !== (src[pos + 2] | (src[pos + 3] << 8))) throw new Error('Damaged compressed data (stored block length).');
+        pos += 4;
         if (pos + len > src.length) throw new Error('The compressed data ends too early.');
         grow(len); out.set(src.subarray(pos, pos + len), op); op += len; pos += len;
         continue;
@@ -103,22 +108,54 @@
         for (let k = 0; k < len; k++, op++) out[op] = out[op - d];
       }
     }
-    return out.subarray(0, op);
+    // the decoder reads up to 4 zero bytes past the end (for its look-ahead): a stream that needed them is cut short
+    const used = pos * 8 - bit;
+    if (used > src.length * 8) throw new Error('The compressed data ends too early.');
+    return { out: out.subarray(0, op), end: Math.ceil(used / 8) };
   }
+  const inflate = (src, sizeHint) => inflateRaw(src, sizeHint).out;
 
-  const crc32 = b => BP.imagex.crc32(b);
+  const crc32 = (b, s, e) => BP.imagex.crc32(b, s, e);
+  const le32at = (b, p) => (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0;
+  /** gzip (RFC 1952): every member, each checked against its CRC-32 and size. Bytes after the last member that do
+   *  not start another member are ignored, as gzip itself does. */
   function gunzip(b) {
-    if (b[0] !== 0x1f || b[1] !== 0x8b || b[2] !== 8) throw new Error('Not a gzip file.');
-    const flg = b[3];
-    let p = 10;
-    if (flg & 4) p += 2 + (b[p] | (b[p + 1] << 8));
-    if (flg & 8) { while (p < b.length && b[p]) p++; p++; }
-    if (flg & 16) { while (p < b.length && b[p]) p++; p++; }
-    if (flg & 2) p += 2;
-    const isize = b.length >= 4 ? (b[b.length - 4] | (b[b.length - 3] << 8) | (b[b.length - 2] << 16) | (b[b.length - 1] << 24)) >>> 0 : 0;
-    return inflate(b.subarray(p), isize || undefined);
+    if (!(b.length > 2 && b[0] === 0x1f && b[1] === 0x8b)) throw new Error('Not a gzip file.');
+    const outs = [];
+    let p = 0;
+    while (p + 2 < b.length && b[p] === 0x1f && b[p + 1] === 0x8b) {
+      const h = p, flg = b[p + 3];
+      if (b[p + 2] !== 8) throw new Error('Damaged gzip file (unknown compression method).');
+      if (flg & 0xe0) throw new Error('Damaged gzip file (reserved header bits are set).');
+      p += 10;
+      if (flg & 4) p += 2 + (b[p] | (b[p + 1] << 8));
+      if (flg & 8) { while (p < b.length && b[p]) p++; p++; }
+      if (flg & 16) { while (p < b.length && b[p]) p++; p++; }
+      if (flg & 2) { if (p + 2 > b.length || (crc32(b, h, p) & 0xffff) !== (b[p] | (b[p + 1] << 8))) throw new Error('Damaged gzip file (header checksum).'); p += 2; }
+      if (p >= b.length) throw new Error('The gzip file ends too early.');
+      const hint = outs.length ? 0 : le32at(b, b.length - 4);
+      const r = inflateRaw(b.subarray(p), hint || undefined);
+      p += r.end;
+      if (p + 8 > b.length) throw new Error('The gzip file ends too early (its checksum is missing): the file may be cut short.');
+      if (crc32(r.out) !== le32at(b, p) || (r.out.length >>> 0) !== le32at(b, p + 4)) throw new Error('Damaged gzip file: its checksum does not match the data.');
+      outs.push(r.out);
+      p += 8;
+    }
+    if (outs.length === 1) return outs[0];
+    const out = new Uint8Array(outs.reduce((n, o) => n + o.length, 0));
+    let o = 0;
+    for (const x of outs) { out.set(x, o); o += x.length; }
+    return out;
   }
-  function unzlib(b) { return inflate(b.subarray(2)); }
+  /** zlib (RFC 1950): header and Adler-32 checked. */
+  function unzlib(b) {
+    if (b.length < 6 || (b[0] & 15) !== 8 || (b[0] >> 4) > 7 || ((b[0] << 8) | b[1]) % 31) throw new Error('Not zlib data.');
+    if (b[1] & 32) throw new Error('zlib data with a preset dictionary cannot be read.');
+    const r = inflateRaw(b.subarray(2)), at = 2 + r.end;
+    if (at + 4 > b.length) throw new Error('The zlib data end too early (the checksum is missing).');
+    if (BP.imagex.adler32(r.out) !== (((b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]) >>> 0)) throw new Error('Damaged zlib data: the checksum does not match.');
+    return r.out;
+  }
   function gzip(data, level) {
     const d = BP.imagex.deflate(data, level === undefined ? 6 : level), out = new Uint8Array(d.length + 18);
     out.set([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]);
@@ -132,23 +169,41 @@
   // ---------------------------------------------------------------- ZIP
   const u16 = (b, p) => b[p] | (b[p + 1] << 8);
   const u32 = (b, p) => (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0;
-  const utf8 = new TextDecoder('utf-8');
+  const utf8 = new TextDecoder('utf-8'), utf8strict = new TextDecoder('utf-8', { fatal: true });
   const isZip = b => b && b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
+  // code page 437, which ZIP names use when their UTF-8 flag is not set (bytes 128-255)
+  const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0';
+  /** A name: UTF-8 when flagged; without the flag, UTF-8 when the bytes are valid UTF-8 (as many programs write it)
+   *  and code page 437 otherwise. */
+  function zipName(bytes, flags) {
+    if (flags & 0x800) return utf8.decode(bytes);
+    try { return utf8strict.decode(bytes); } catch (e) { return Array.from(bytes, c => (c < 128 ? String.fromCharCode(c) : CP437[c - 128])).join(''); }
+  }
 
   function readZip(b) {
-    let e = -1;
-    for (let p = b.length - 22; p >= Math.max(0, b.length - 65558); p--) if (u32(b, p) === 0x06054b50) { e = p; break; }
+    // the end record: the last one whose comment length reaches the end of the file (a comment may itself hold the
+    // record's signature), else the last one whose central directory checks out
+    let e = -1, loose = -1;
+    for (let p = b.length - 22; p >= Math.max(0, b.length - 65557); p--) {
+      if (u32(b, p) !== 0x06054b50) continue;
+      if (p + 22 + u16(b, p + 20) === b.length) { e = p; break; }
+      const cd = u32(b, p + 16);
+      if (loose < 0 && (u16(b, p + 10) === 0 ? cd <= p : cd + 4 <= p && u32(b, cd) === 0x02014b50)) loose = p;
+    }
+    if (e < 0) e = loose;
     if (e < 0) throw new Error('Not a ZIP archive (or a damaged one): the end record is missing.');
     const count = u16(b, e + 10), cdOffset = u32(b, e + 16);
     if (cdOffset === 0xffffffff) throw new Error('ZIP64 archives are not supported.');
-    const entries = new Map();
+    const entries = new Map(), twice = new Set();
     let p = cdOffset;
-    for (let i = 0; i < count; i++) {
-      if (u32(b, p) !== 0x02014b50) throw new Error('Damaged ZIP archive (central directory).');
-      const method = u16(b, p + 10), csize = u32(b, p + 20), usize = u32(b, p + 24);
+    // the count, and any entries after it (a count of more than 65535 entries wraps round)
+    for (let i = 0; i < count || (p + 46 <= e && u32(b, p) === 0x02014b50); i++) {
+      if (p + 46 > e || u32(b, p) !== 0x02014b50) throw new Error('Damaged ZIP archive (central directory).');
+      const flags = u16(b, p + 8), method = u16(b, p + 10), crc = u32(b, p + 16), csize = u32(b, p + 20), usize = u32(b, p + 24);
       const nl = u16(b, p + 28), xl = u16(b, p + 30), cl = u16(b, p + 32), lho = u32(b, p + 42);
-      const name = utf8.decode(b.subarray(p + 46, p + 46 + nl));
-      entries.set(name, { method, csize, usize, lho });
+      const name = zipName(b.subarray(p + 46, p + 46 + nl), flags), en = { method, crc, csize, usize, lho, flags };
+      if (!entries.has(name)) entries.set(name, en);
+      else { const a = entries.get(name); if (a.crc !== crc || a.usize !== usize) twice.add(name); }
       p += 46 + nl + xl + cl;
     }
     const cache = new Map();
@@ -156,13 +211,18 @@
       const en = entries.get(name);
       if (!en) return null;
       if (cache.has(name)) return cache.get(name);
+      if (twice.has(name)) throw new Error('The archive holds two different files called ' + name + ': BluePlot cannot tell which one is meant.');
+      if (en.flags & 1) throw new Error(name + ' is encrypted.');
       const lh = en.lho;
-      if (u32(b, lh) !== 0x04034b50) throw new Error('Damaged ZIP archive (local header of ' + name + ').');
-      const start = lh + 30 + u16(b, lh + 26) + u16(b, lh + 28), raw = b.subarray(start, start + en.csize);
+      if (lh + 30 > b.length || u32(b, lh) !== 0x04034b50) throw new Error('Damaged ZIP archive (local header of ' + name + ').');
+      const start = lh + 30 + u16(b, lh + 26) + u16(b, lh + 28);
+      if (start + en.csize > b.length) throw new Error('Damaged ZIP archive: ' + name + ' runs past the end of the file.');
+      const raw = b.subarray(start, start + en.csize);
       let data;
       if (en.method === 0) data = raw.slice();
       else if (en.method === 8) data = inflate(raw, en.usize);
       else throw new Error('Unsupported compression method ' + en.method + ' in ' + name + '.');
+      if (data.length !== en.usize || crc32(data) !== en.crc) throw new Error('Damaged ZIP archive: ' + name + ' does not match its checksum.');
       cache.set(name, data);
       return data;
     }
@@ -170,6 +230,8 @@
   }
 
   function writeZip(files) {
+    // the plain ZIP format counts 65535 files and 4 GB at most (more needs ZIP64, which BluePlot does not write)
+    if (files.length > 0xffff) throw new Error('An archive of more than 65535 files cannot be written.');
     const enc = new TextEncoder(), parts = [], central = [];
     let offset = 0;
     const le16 = v => [v & 255, (v >>> 8) & 255], le32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
@@ -184,6 +246,7 @@
     }
     let cdSize = 0;
     for (let i = 0; i < central.length; i++) { const h = Uint8Array.from(central[i][0]); parts.push(h, central[i][1]); cdSize += h.length + central[i][1].length; }
+    if (offset + cdSize > 0xffffffff) throw new Error('An archive larger than 4 GB cannot be written.');
     parts.push(Uint8Array.from([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...le16(files.length), ...le16(files.length), ...le32(cdSize), ...le32(offset), 0, 0]));
     let n = 0;
     for (const p of parts) n += p.length;

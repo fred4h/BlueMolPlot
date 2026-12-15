@@ -70,4 +70,43 @@ check('old: comma decimals', near(t1[0].data[1], 2.5));
 check('old: curve with colour indexes and the old symbol numbers', pl && pl.type === 'scatter' && pl.style.color === '#800000' && pl.style.fill === '#00ff00' && pl.style.symbol === 'diamond', pl && pl.style);
 check('old: axis titles and the old scale line', po.windows[1].layers[0].axes.x.title === 'X values' && po.windows[1].layers[0].axes.x.max === 9);
 check('not a QtiPlot file', (() => { try { Q.parse('hello', 'x.qti'); return false; } catch (e) { return /not a QtiPlot/.test(e.message); } })());
+// ---- fixes from the December 2026 bug hunt (small synthetic projects in QtiPlot's layout)
+{
+  const head = n => ['QtiPlot 0.9.8 project file', '<scripting-lang>\tmuParser', '<windows>\t' + n];
+  const table = (name, nrows, hdr, types, rows, close = true) => ['<table>', name + '\t' + nrows + '\t' + hdr.length + '\t11.12.2026 10:00:00', 'geometry\t10\t12\t420\t300', 'header\t' + hdr.join('\t'), '<com>', '</com>', 'ColType\t' + types.join('\t'), 'Comments\t' + hdr.map(() => '').join('\t'), 'WindowLabel\t\t2', '<data>'].concat(rows, ['</data>'], close ? ['</table>'] : []);
+  const graph = curves => ['<multiLayer>', 'Graph1\t1\t1\t11.12.2026 10:04:00', 'geometry\t450\t12\t520\t420', 'WindowLabel\t\t2', '<graph>', 'ggeometry\t0\t0\t250\t400'].concat(curves.map(([x, y]) => 'curve\t' + x + '\t' + y + '\t2\t1\t#ff0000\t0\t1.5\t7\t2\t#ff0000\t-1\t0\t#ffffff\t0\t1\t2\t0\t0\t7\t1'), ['</graph>', '</multiLayer>']);
+  const parse = lines => Q.parse(lines.join('\n'), 't.qti');
+  const colOf = (pr, ref) => { const b = ref && pr.windows.find(w => w.id === ref.book), sh = b && b.sheets.find(x => x.id === ref.sheet); return sh && sh.columns.find(x => x.id === ref.col); };
+  const num = ['0;0/13', '0;0/13'];
+  // underscores in column labels and table names
+  const pu = parse(head(2).concat(table('T1', 2, ['my_col[X]', 'val[Y]'], num, ['0\t1\t10', '1\t2\t20']), graph([['T1_my_col', 'T1_val']])));
+  const cu = pu.windows[1].layers[0].plots[0];
+  check('a label with an underscore keeps it, and its curve finds it', pu.windows[0].sheets[0].columns[0].longName === 'my_col' && colOf(pu, cu.data.x) && colOf(pu, cu.data.x).longName === 'my_col', pu.windows[0].sheets[0].columns.map(c => c.longName));
+  const pt = parse(head(2).concat(table('My_T', 2, ['a_b[X]', 'y[Y]'], num, ['0\t1\t10', '1\t2\t20']), graph([['My_T_a_b', 'My_T_y']])));
+  check('underscores in the table name and the label', colOf(pt, pt.windows[1].layers[0].plots[0].data.x).longName === 'a_b');
+  // an empty field in the middle of the header keeps its place
+  const pe = parse(head(1).concat(table('T1', 2, ['a[X]', '', 'c[Y]'], ['0;0/13', '0;0/13', '0;0/13'], ['0\t1\t5\t10', '1\t2\t6\t20'])));
+  check('an empty header field keeps the columns in place', pe.windows[0].sheets[0].columns.map(c => c.longName + ':' + c.data.join('|')).join() === 'a:1|2,:5|6,c:10|20', pe.windows[0].sheets[0].columns.map(c => c.longName + ':' + c.data.join('|')));
+  // two columns of one label: curves use the first, and the import says so
+  const pd = parse(head(2).concat(table('T1', 2, ['x[X]', 'y[Y]', 'y[Y]'], ['0;0/13', '0;0/13', '0;0/13'], ['0\t1\t10\t100', '1\t2\t20\t200']), graph([['T1_x', 'T1_y']])));
+  check('duplicate labels: the curve uses the first column, with a warning', colOf(pd, pd.windows[1].layers[0].plots[0].data.y).data.join() === '10,20' && pd.importInfo.warnings.some(w => /two columns called y/.test(w)));
+  // a table that is not closed does not swallow the next window; a file cut short says so
+  const pc = parse(head(2).concat(table('T1', 2, ['x[X]', 'y[Y]'], num, ['0\t1\t10', '1\t2\t20'], false), table('T2', 2, ['x[X]', 'y[Y]'], num, ['0\t7\t70', '1\t8\t80'])));
+  check('an unclosed table: the next table is read as its own window', pc.windows.map(w => w.name + ':' + w.sheets[0].columns[1].data.join('|')).join() === 'T1:10|20,T2:70|80' && pc.importInfo.warnings.some(w => /T1 is not closed/.test(w)), [pc.windows.map(w => w.name), pc.importInfo.warnings]);
+  const pcut = parse(head(1).concat(table('T1', 2, ['x[X]', 'y[Y]'], num, ['0\t1\t10', '1\t2\t20'], false).slice(0, -1)));
+  check('a file that ends inside a table says so', pcut.windows.length === 1 && pcut.importInfo.warnings.some(w => /ends inside the table T1/.test(w)), pcut.importInfo.warnings);
+  // sizes in the headers are hints, not allocations
+  const t0 = Date.now(), ph = parse(head(1).concat(table('T1', 500000000, ['x[X]', 'y[Y]'], num, ['0\t1\t10', '1\t2\t20'])));
+  check('a row count of 500 million in the header', ph.windows[0].sheets[0].columns[0].data.length === 2 && Date.now() - t0 < 2000);
+  const pf = parse(head(1).concat(table('T1', 2, ['x[X]', 'y[Y]'], num, ['0\t1\t10', '400000000\t2\t20'])));
+  check('a row number of 400 million is left out with a warning', pf.windows[0].sheets[0].columns[0].data.length === 1 && pf.importInfo.warnings.some(w => /above 10 million/.test(w)));
+  const pm = parse(head(2).concat(['<matrix>', 'M\t100000\t100000\t11.12.2026 10:01:00', 'geometry\t40\t40\t360\t260', 'Coordinates\t-1\t1\t-1\t1', '<data>', '0\t1\t2', '</data>', '</matrix>'], table('T1', 2, ['x[X]', 'y[Y]'], num, ['0\t1\t10', '1\t2\t20'])));
+  check('a 100000 × 100000 matrix is left out with a warning, the rest opens', pm.windows.map(w => w.name).join() === 'T1' && pm.importInfo.warnings.some(w => /too large/.test(w)), [pm.windows.map(w => w.name), pm.importInfo.warnings]);
+  // a date that does not exist does not roll over into the next month
+  const pdt = parse(head(1).concat(table('T1', 2, ['x[X]', 'd[Y]'], ['0;0/13', '2;dd.MM.yyyy'], ['0\t1\t31.02.2026', '1\t2\t01.03.2026'])));
+  const dc = pdt.windows[0].sheets[0].columns[1];
+  check('31.02.2026 is not read as 3 March: the column keeps its text, with a warning', dc.type === 'text' && dc.data[0] === '31.02.2026' && pdt.importInfo.warnings.some(w => /31\.02\.2026/.test(w)), [dc.type, dc.data, pdt.importInfo.warnings]);
+  const pok = parse(head(1).concat(table('T1', 2, ['x[X]', 'd[Y]'], ['0;0/13', '2;yyyy-MM-dd hh:mm:ss.zzz'], ['0\t1\t2026-02-28 23:59:59.500', '1\t2\t2024-02-29 00:00:00.000'])));
+  check('valid dates with milliseconds and a leap day', pok.windows[0].sheets[0].columns[1].type === 'date' && pok.windows[0].sheets[0].columns[1].data[0] === Date.UTC(2026, 1, 28, 23, 59, 59, 500) && pok.windows[0].sheets[0].columns[1].data[1] === Date.UTC(2024, 1, 29));
+}
 done('qtiplot');

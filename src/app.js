@@ -25,7 +25,7 @@
   function applyTheme() { document.documentElement.dataset.theme = app.prefs.theme === 'light' ? 'light' : 'dark'; }
 
   // ---------------------------------------------------------------- project and windows
-  app.snapshot = () => JSON.stringify(app.project);
+  app.snapshot = () => D.stringify(app.project);
   function setProject(p, file) {
     for (const v of app.views.values()) if (v.destroy) v.destroy();
     app.views.clear();
@@ -790,7 +790,7 @@
   }
   app.formulaHelp = () => dialog({ title: 'Formulas', wide: true, body: h('div', { style: { display: 'grid', gap: '8px' } },
     h('div.dlg-note', 'A column formula computes every row: e.g. B = A^2 + 1. Refer to columns by their short names (A, B, C…) or as col("long name"). It is kept with the column and recalculated when the data change.'),
-    h('table.res', [['Rows', 'i (row number, from 1), n (number of rows), A[i-1] (the value one row up)'], ['Arithmetic', '+ − * / ^ (power) % (remainder), brackets'], ['Comparisons', '< <= > >= == (or =) != (or <>), and, or, not, if(condition, a, b), c ? a : b'],
+    h('table.res', [['Rows', 'i (row number, from 1), n (number of rows), A[i-1] (the value one row up)'], ['Arithmetic', '+ − * / ^ (power) % (remainder), brackets'], ['Comparisons', '< <= > >= == (or =) != (or <>); they chain as in mathematics: 0 < A < 10 is 0 < A and A < 10. and, or, not (also &&, ||, !), if(condition, a, b), c ? a : b'],
       ['Functions', BP.formula.FUNCTIONS.filter(f => !['col'].includes(f)).join(', ')], ['Whole columns', 'sum(A), mean(A), median(A), sd(A), var(A), count(A), minof(A), maxof(A), rangeof(A), first(A), last(A)'],
       ['Random numbers', 'rand() between 0 and 1, randn() standard normal, normrnd(mean, sd)'], ['Constants', 'pi, e, inf, nan'], ['Examples', '(B - mean(B)) / sd(B)   ·   if(A > 0, ln(A), nan)   ·   round(A, 2)   ·   B - B[i-1]']].map(r => h('tr', h('td', r[0]), h('td', { style: { textAlign: 'left', whiteSpace: 'normal', fontFamily: 'var(--mono)' } }, r[1]))))), buttons: [{ label: 'Close', value: null, primary: true }] });
   async function about() {

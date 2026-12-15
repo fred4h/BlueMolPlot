@@ -94,12 +94,17 @@ differs.
 
 1. Raise the version in these files and add a section to `CHANGELOG.md`; merge to `main`.
 2. Publish a GitHub release with the tag `vX.Y.Z`. Its notes are what the update dialog shows.
-3. `.github/workflows/release.yml` builds the app (Linux by default; set the repository variable `RELEASE_SYSTEMS`
-   to `linux,windows,macos` for all three), signs the update packages and attaches the AppImage, the `.deb`, the
-   update files (`latest.json`, which the updater reads, and the `.sig` signatures) and `BluePlot.html`.
+3. `.github/workflows/release.yml` first checks that the update key in the secrets opens with its password and is the
+   pair of `desktop/updater-key.pub`. It then builds the app for Linux, Windows and macOS (the repository variable
+   `RELEASE_SYSTEMS`, for example `linux`, builds fewer), signs the update packages and attaches the AppImage, the
+   `.deb`, the Windows installer, the macOS `.dmg`, the update files (`latest.json`, which the updater reads, the
+   `.sig` signatures and the macOS `.app.tar.gz`) and `BluePlot.html`. Each build adds its system to `latest.json`; a
+   last job puts the systems together again, as two builds that finish at the same moment can overwrite each other's
+   entries, and says which system is missing if a build failed.
 4. If a release build fails, fix the workflow on `main` and build the release again without a new tag:
-   `gh workflow run release.yml --repo fred4h/BluePlot -f tag=vX.Y.Z` (it uses the workflow of `main` with the code
-   of the tag, and attaches to the existing release).
+   `gh workflow run release.yml --repo fred4h/BluePlot -f tag=vX.Y.Z` (add `-f systems=windows` to build one system
+   again). It uses the workflow of `main` with the code of the tag, `desktop/updater-key.pub` included, and attaches
+   to the existing release; a fix in the app itself needs a new tag.
 
 The repository must be **public**: installed copies read `latest.json` from
 `https://github.com/fred4h/BluePlot/releases/latest/download/latest.json` without signing in.
@@ -112,15 +117,19 @@ npx @tauri-apps/cli@2 signer generate -w ~/.tauri/blueplot.key
 
 - `~/.tauri/blueplot.key.pub` goes into the repository as `desktop/updater-key.pub`.
 - The private key `~/.tauri/blueplot.key` and its password go into the repository's **Settings → Secrets and
-  variables → Actions** as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The private key never
-  goes into the repository. Keep a copy of it and its password somewhere safe outside the computer (a password
+  variables → Actions** as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+  (secrets, not variables or environment secrets; on a Mac, `pbcopy < ~/.tauri/blueplot.key` copies the key for
+  pasting). The private key never goes into the repository. Keep a copy of it and its password somewhere safe outside the computer (a password
   manager): GitHub never shows a secret again, and without the key installed copies can no longer be updated.
 
 The updater is BlueMolecule's (the same host commands, the same `latest.json` from GitHub releases, the same signature
 check). Installed copies trust only the key they were built with, so the key must not change after the first
-release. If the secret and `desktop/updater-key.pub` do not belong together, the release build stops when it checks
-the new signatures; without `desktop/updater-key.pub` the release workflow refuses to start. Builds without the key
-(pushes, the Arch package, `tools/install-linux.sh`) work normally but do not offer updates.
+release. The release workflow signs a test file with the secrets before building: if the password is missing or
+wrong, or the secret and `desktop/updater-key.pub` are not a pair (it compares their key numbers), it stops within a
+minute and says which; without `desktop/updater-key.pub` it refuses to start. To make the same check without
+publishing anything, for example after pasting the secrets again, run Actions › **Update key check** › Run workflow
+(`update-key.yml`; it also runs whenever `desktop/updater-key.pub` changes). Builds without the key (pushes, the Arch
+package, `tools/install-linux.sh`) work normally but do not offer updates.
 
 ## CI
 
@@ -128,4 +137,5 @@ the new signatures; without `desktop/updater-key.pub` the release workflow refus
 |---|---|---|
 | `tests.yml` | every push and pull request | unit tests, the single-file build, the browser tests (screenshots as an artifact), the desktop-bridge test |
 | `desktop.yml` | pushes that touch the app; "Run workflow" | builds the desktop app (Linux: AppImage and `.deb`; Windows or macOS on request), runs its self-test, keeps the packages as artifacts (they have no update key) |
-| `release.yml` | a published release | signed release builds, `latest.json` and `BluePlot.html` attached to the release |
+| `release.yml` | a published release; "Run workflow" | checks the update key, then signed builds for Linux, Windows and macOS, `latest.json` and `BluePlot.html` attached to the release |
+| `update-key.yml` | changes to `desktop/updater-key.pub`; "Run workflow" | checks that the update key in the secrets opens with its password and is the pair of `desktop/updater-key.pub`, without building or publishing |

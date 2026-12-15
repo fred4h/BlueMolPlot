@@ -1,7 +1,7 @@
 # BluePlot
 
-**Worksheets, scientific graphs, curve fitting and statistics** — a desktop program for Linux (and Windows and macOS),
-in the spirit of Origin and QtiPlot, built the same way as [BlueMolecule](https://github.com/fred4h/BlueMolecule):
+**Worksheets, scientific graphs, curve fitting and statistics** — a desktop program for Linux, Windows and macOS, in
+the spirit of Origin and QtiPlot, built the same way as [BlueMolecule](https://github.com/fred4h/BlueMolecule):
 one plain-JavaScript page, wrapped by [Tauri 2](https://tauri.app) in a native window with its own icon, installers
 and "Open with" entries.
 
@@ -79,7 +79,8 @@ desktop program of its own (its own window and icon, not a browser tab) with a b
 |---|---|---|
 | Any 64-bit Linux, Arch included | `BluePlot_VERSION_amd64.AppImage` | `chmod +x` it and run it; it updates itself |
 | Ubuntu, Kubuntu, Debian… | `BluePlot_VERSION_amd64.deb` | `sudo apt install ./BluePlot_VERSION_amd64.deb` |
-| Windows 10 and 11, macOS | `.exe`, `.dmg` | When those systems are switched on for a release ([installation guide](docs/installation.md#windows-and-macos)) |
+| Windows 10 and 11 | `BluePlot_VERSION_x64-setup.exe` | Run it (no administrator rights needed); the first time, SmartScreen asks: *More info › Run anyway* ([details](docs/installation.md#windows)) |
+| macOS 10.15 or later, Apple silicon and Intel | `BluePlot_VERSION_universal.dmg` | Drag BluePlot into Applications; the first time, open it with right-click › *Open* ([details](docs/installation.md#macos)) |
 
 **Updates**: Help › Check for updates… asks GitHub for the latest release, as BlueMolecule does. A new version is
 installed only after its signature is checked; checking at start-up is off until you tick it

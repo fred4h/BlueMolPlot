@@ -1,0 +1,63 @@
+# BluePlot update key check: that the update key in the repository secrets opens with its password and is the pair
+# of desktop/updater-key.pub, without building or publishing anything. It runs when desktop/updater-key.pub changes,
+# and from Actions › "Update key check" › Run workflow (for example after pasting the secrets again). The release
+# workflow (release.yml) makes the same check before it builds; keep the two steps the same.
+name: Update key check
+
+on:
+  push:
+    paths:
+      - 'desktop/updater-key.pub'
+      - '.github/workflows/update-key.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The update key opens and matches desktop/updater-key.pub
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [ -s desktop/updater-key.pub ] || { echo "::error::desktop/updater-key.pub is missing: the update key has not been set up yet."; exit 1; }
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing."; exit 1; }
+          probe="$RUNNER_TEMP/update-key-check.txt"
+          printf 'BluePlot release check\n' > "$probe"
+          if ! npx --yes @tauri-apps/cli@2 signer sign "$probe" > "$RUNNER_TEMP/sign.log" 2>&1; then
+            grep -iE "error|fail|incorrect|wrong" "$RUNNER_TEMP/sign.log" | tail -n 3
+            if [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+              echo "::error::The update key needs its password, but the secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD is missing or empty. Add it under Settings › Secrets and variables › Actions › Secrets › New repository secret, with exactly this name (a repository secret, not a variable or an environment secret)."
+            else
+              echo "::error::The update key in the secret TAURI_SIGNING_PRIVATE_KEY did not open with the password in TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Paste both secrets again: the whole content of the .key file, and the password without a space or line break at the end."
+            fi
+            exit 1
+          fi
+          python3 - "$probe.sig" desktop/updater-key.pub <<'PY'
+          import base64, sys
+
+          def key_id(path):
+              """The 8-byte key number of a minisign signature or public key, as Tauri stores them (base64 of the box)."""
+              with open(path, encoding='ascii') as f:
+                  box = base64.b64decode(f.read().strip()).decode('utf-8')
+              lines = [l for l in box.splitlines() if l.strip() and not l.startswith(('untrusted comment:', 'trusted comment:'))]
+              return base64.b64decode(lines[0])[2:10][::-1].hex().upper()
+
+          try:
+              signed, public = key_id(sys.argv[1]), key_id(sys.argv[2])
+          except Exception as e:
+              print(f'::error::desktop/updater-key.pub is not a Tauri public key (the content of the .key.pub file): {e}')
+              sys.exit(1)
+          if signed != public:
+              print(f'::error::The secret TAURI_SIGNING_PRIVATE_KEY holds the key {signed}, but desktop/updater-key.pub is the public half of '
+                    f'the key {public}. Put the matching public key in desktop/updater-key.pub, or the matching private key in the secret.')
+              sys.exit(1)
+          print(f'The update key {public} opens with its password and matches desktop/updater-key.pub.')
+          PY

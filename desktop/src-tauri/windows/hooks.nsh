@@ -1,5 +1,5 @@
-; BluePlot installer hooks (Tauri NSIS). .bplot projects open in BluePlot; data tables get an "Open with" entry only,
-; so .csv, .dat, .xlsx and .ods files keep opening where they did. For this user only.
+; BluePlot installer hooks (Tauri NSIS). .bplot projects open in BluePlot; data tables and QtiPlot and Origin projects
+; get an "Open with" entry only, so .csv, .xlsx, .opj and the others keep opening where they did. For this user only.
 
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "Software\Classes\.bplot" "" "BluePlot.Project"
@@ -18,6 +18,9 @@
   WriteRegStr HKCU "Software\Classes\.xvg\OpenWithProgids" "BluePlot.Data" ""
   WriteRegStr HKCU "Software\Classes\.xlsx\OpenWithProgids" "BluePlot.Data" ""
   WriteRegStr HKCU "Software\Classes\.ods\OpenWithProgids" "BluePlot.Data" ""
+  WriteRegStr HKCU "Software\Classes\.qti\OpenWithProgids" "BluePlot.Data" ""
+  WriteRegStr HKCU "Software\Classes\.opj\OpenWithProgids" "BluePlot.Data" ""
+  WriteRegStr HKCU "Software\Classes\.opju\OpenWithProgids" "BluePlot.Data" ""
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 !macroend
 
@@ -33,5 +36,8 @@
   DeleteRegValue HKCU "Software\Classes\.xvg\OpenWithProgids" "BluePlot.Data"
   DeleteRegValue HKCU "Software\Classes\.xlsx\OpenWithProgids" "BluePlot.Data"
   DeleteRegValue HKCU "Software\Classes\.ods\OpenWithProgids" "BluePlot.Data"
+  DeleteRegValue HKCU "Software\Classes\.qti\OpenWithProgids" "BluePlot.Data"
+  DeleteRegValue HKCU "Software\Classes\.opj\OpenWithProgids" "BluePlot.Data"
+  DeleteRegValue HKCU "Software\Classes\.opju\OpenWithProgids" "BluePlot.Data"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 !macroend

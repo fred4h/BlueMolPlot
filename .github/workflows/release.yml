@@ -1,12 +1,15 @@
-# BluePlot release builds: when a release is published on GitHub (tag vX.Y.Z), build the desktop app, sign the update
-# packages with BluePlot's update key, and attach the installers, the update files (latest.json, .sig) and the
-# single-file BluePlot.html to that release. Linux by default; the repository variable RELEASE_SYSTEMS
-# ("linux", "linux,windows", "linux,windows,macos") or "Run workflow" adds the other systems.
+# BluePlot release builds: when a release is published on GitHub (tag vX.Y.Z), build the desktop app for Linux,
+# Windows and macOS, sign the update packages with BluePlot's update key, and attach the installers, the update files
+# (latest.json, .sig) and the single-file BluePlot.html to that release. The repository variable RELEASE_SYSTEMS (for
+# example "linux" or "linux,windows"), or the systems field of "Run workflow", builds fewer systems.
 #
 # Needs, once (docs/developer-guide.md, "Releases"):
 #   desktop/updater-key.pub                   the public update key (in git)
 #   secret TAURI_SIGNING_PRIVATE_KEY          the private key, held by the maintainer only
 #   secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD its password
+# The first job checks, before anything is built, that the key opens with the password and belongs to
+# desktop/updater-key.pub (update-key.yml makes the same check on its own). Each system's build adds its entries to latest.json; the last job puts them together again,
+# because two builds that finish at the same moment can overwrite each other's entries.
 name: Release builds
 
 on:
@@ -19,7 +22,7 @@ on:
         required: true
       systems:
         description: 'Systems (comma-separated: linux, windows, macos)'
-        default: 'linux'
+        default: 'linux,windows,macos'
 
 permissions:
   contents: write
@@ -29,35 +32,85 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.v.outputs.tag }}
+      systems: ${{ steps.v.outputs.systems }}
       matrix: ${{ steps.v.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
       - id: v
-        name: Tag, version, key and systems
+        name: Tag, version and systems
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SYSTEMS: ${{ inputs.systems || vars.RELEASE_SYSTEMS || 'linux,windows,macos' }}
         run: |
-          tag="${{ github.event.release.tag_name || inputs.tag }}"
           conf=$(python3 -c "import json; print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")
           app=$(sed -n "s/^  const VERSION = '\(.*\)';/\1/p" src/app.js)
-          echo "tag $tag, desktop app $conf, page $app"
-          [ "$tag" = "v$conf" ] || { echo "::error::The tag $tag does not match the version $conf (desktop/src-tauri/tauri.conf.json)."; exit 1; }
+          echo "tag $TAG, desktop app $conf, page $app"
+          [ "$TAG" = "v$conf" ] || { echo "::error::The tag $TAG does not match the version $conf (desktop/src-tauri/tauri.conf.json)."; exit 1; }
           [ "$conf" = "$app" ] || { echo "::error::The desktop app ($conf) and the page ($app, src/app.js) have different versions."; exit 1; }
-          [ -s desktop/updater-key.pub ] || { echo "::error::desktop/updater-key.pub is missing: the update key has not been set up yet."; exit 1; }
-          [ -n "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" ] || { echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing."; exit 1; }
-          systems="${{ inputs.systems || vars.RELEASE_SYSTEMS || 'linux' }}"
           list=""
-          for s in $(echo "$systems" | tr ',' ' '); do
+          names=""
+          IFS=', ' read -r -a items <<< "$SYSTEMS"
+          for s in "${items[@]}"; do
+            [ -n "$s" ] || continue
             case "$s" in
               linux) e='{"name":"linux","os":"ubuntu-22.04","args":""}';;
               windows) e='{"name":"windows","os":"windows-latest","args":""}';;
               macos) e='{"name":"macos","os":"macos-latest","args":"--target universal-apple-darwin"}';;
-              *) continue;;
+              *) echo "::warning::Unknown system '$s' skipped (the systems are linux, windows and macos)."; continue;;
             esac
+            case ",$names," in *",$s,"*) continue;; esac
             list="${list:+$list,}$e"
+            names="${names:+$names,}$s"
           done
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [ -n "$names" ] || { echo "::error::No system to build in '$SYSTEMS' (the systems are linux, windows and macos)."; exit 1; }
+          echo "systems: $names"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "systems=$names" >> "$GITHUB_OUTPUT"
           echo "matrix={\"include\":[$list]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The update key opens and matches desktop/updater-key.pub
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [ -s desktop/updater-key.pub ] || { echo "::error::desktop/updater-key.pub is missing: the update key has not been set up yet."; exit 1; }
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing."; exit 1; }
+          probe="$RUNNER_TEMP/update-key-check.txt"
+          printf 'BluePlot release check\n' > "$probe"
+          if ! npx --yes @tauri-apps/cli@2 signer sign "$probe" > "$RUNNER_TEMP/sign.log" 2>&1; then
+            grep -iE "error|fail|incorrect|wrong" "$RUNNER_TEMP/sign.log" | tail -n 3
+            if [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+              echo "::error::The update key needs its password, but the secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD is missing or empty. Add it under Settings › Secrets and variables › Actions › Secrets › New repository secret, with exactly this name (a repository secret, not a variable or an environment secret)."
+            else
+              echo "::error::The update key in the secret TAURI_SIGNING_PRIVATE_KEY did not open with the password in TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Paste both secrets again: the whole content of the .key file, and the password without a space or line break at the end."
+            fi
+            exit 1
+          fi
+          python3 - "$probe.sig" desktop/updater-key.pub <<'PY'
+          import base64, sys
+
+          def key_id(path):
+              """The 8-byte key number of a minisign signature or public key, as Tauri stores them (base64 of the box)."""
+              with open(path, encoding='ascii') as f:
+                  box = base64.b64decode(f.read().strip()).decode('utf-8')
+              lines = [l for l in box.splitlines() if l.strip() and not l.startswith(('untrusted comment:', 'trusted comment:'))]
+              return base64.b64decode(lines[0])[2:10][::-1].hex().upper()
+
+          try:
+              signed, public = key_id(sys.argv[1]), key_id(sys.argv[2])
+          except Exception as e:
+              print(f'::error::desktop/updater-key.pub is not a Tauri public key (the content of the .key.pub file): {e}')
+              sys.exit(1)
+          if signed != public:
+              print(f'::error::The secret TAURI_SIGNING_PRIVATE_KEY holds the key {signed}, but desktop/updater-key.pub is the public half of '
+                    f'the key {public}. Put the matching public key in desktop/updater-key.pub, or the matching private key in the secret.')
+              sys.exit(1)
+          print(f'The update key {public} opens with its password and matches desktop/updater-key.pub.')
+          PY
 
   build:
     needs: check
@@ -97,11 +150,12 @@ jobs:
         id: notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
-          body=$(gh release view "${{ needs.check.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null || true)
-          name=$(gh release view "${{ needs.check.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --json name --jq .name 2>/dev/null || true)
+          body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null || true)
+          name=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name --jq .name 2>/dev/null || true)
           { echo "body<<BP_NOTES_END"; printf '%s\n' "$body"; echo "BP_NOTES_END"; } >> "$GITHUB_OUTPUT"
-          echo "name=${name:-BluePlot ${{ needs.check.outputs.tag }}}" >> "$GITHUB_OUTPUT"
+          echo "name=${name:-BluePlot $TAG}" >> "$GITHUB_OUTPUT"
       - name: Build, sign and attach
         uses: tauri-apps/tauri-action@v0
         env:
@@ -118,6 +172,84 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+      # tauri-action leaves the latest.json it uploaded in the workspace: this system's entries, for the last job
+      - name: This system's entries of latest.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: latest-json-${{ matrix.name }}
+          path: latest.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  updater:
+    name: latest.json
+    needs: [check, build]
+    if: always() && needs.check.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The entries of each system
+        uses: actions/download-artifact@v4
+        with:
+          pattern: latest-json-*
+          path: parts
+      - name: Put latest.json together
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
+          SYSTEMS: ${{ needs.check.outputs.systems }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir current 2>/dev/null || true
+          status=0
+          python3 - <<'PY' || status=$?
+          import json, os, sys
+
+          PREFIX = {'linux': 'linux-', 'windows': 'windows-', 'macos': 'darwin-'}
+          NEEDED = {'linux': ['linux-x86_64'], 'windows': ['windows-x86_64'], 'macos': ['darwin-aarch64', 'darwin-x86_64']}
+          NAMES = {'linux': 'Linux', 'windows': 'Windows', 'macos': 'macOS'}
+
+          def load(path):
+              try:
+                  with open(path, encoding='utf-8') as f:
+                      data = json.load(f)
+                  return data if isinstance(data, dict) and isinstance(data.get('platforms'), dict) else None
+              except (OSError, ValueError):
+                  return None
+
+          systems = [s for s in os.environ['SYSTEMS'].split(',') if s in PREFIX]
+          current = load('current/latest.json')
+          merged = dict(current) if current else {}
+          platforms = dict(current['platforms']) if current else {}
+          built = []
+          for s in systems:
+              part = load(f'parts/latest-json-{s}/latest.json')
+              if not part:
+                  continue
+              built.append(s)
+              # each build is the authority for its own system's entries
+              platforms = {k: v for k, v in platforms.items() if not k.startswith(PREFIX[s])}
+              platforms.update({k: v for k, v in part['platforms'].items() if k.startswith(PREFIX[s])})
+              for key in ('version', 'notes'):
+                  if part.get(key) is not None:
+                      merged[key] = part[key]
+              if str(part.get('pub_date') or '') > str(merged.get('pub_date') or ''):
+                  merged['pub_date'] = part['pub_date']
+          if not built and not current:
+              print('::error::No build made update files, so there is no latest.json.')
+              sys.exit(1)
+          merged['platforms'] = dict(sorted(platforms.items()))
+          missing = [s for s in systems if not all(k in platforms for k in NEEDED[s])]
+          print('latest.json, version', merged.get('version'), 'with', ', '.join(merged['platforms']) or 'no systems')
+          if merged != current:
+              with open('latest.json', 'w', encoding='utf-8') as f:
+                  json.dump(merged, f, indent=2)
+          if missing:
+              print('::error::latest.json has no update for ' + ', '.join(NAMES[s] for s in missing) +
+                    ': see that build above, then run the release build again for it ("Run workflow" with the tag and that system).')
+              sys.exit(2)
+          PY
+          if [ -f latest.json ]; then gh release upload "$TAG" latest.json --clobber --repo "$GITHUB_REPOSITORY"; fi
+          exit $status
 
   page:
     needs: check
@@ -129,6 +261,7 @@ jobs:
       - name: Attach BluePlot.html
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           python3 tools/build.py
-          gh release upload "${{ needs.check.outputs.tag }}" dist/BluePlot.html --clobber
+          gh release upload "$TAG" dist/BluePlot.html --clobber --repo "$GITHUB_REPOSITORY"

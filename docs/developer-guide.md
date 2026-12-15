@@ -126,8 +126,10 @@ The updater is BlueMolecule's (the same host commands, the same `latest.json` fr
 check). Installed copies trust only the key they were built with, so the key must not change after the first
 release. The release workflow signs a test file with the secrets before building: if the password is missing or
 wrong, or the secret and `desktop/updater-key.pub` are not a pair (it compares their key numbers), it stops within a
-minute and says which; without `desktop/updater-key.pub` it refuses to start. Builds without the key
-(pushes, the Arch package, `tools/install-linux.sh`) work normally but do not offer updates.
+minute and says which; without `desktop/updater-key.pub` it refuses to start. To make the same check without
+publishing anything, for example after pasting the secrets again, run Actions › **Update key check** › Run workflow
+(`update-key.yml`; it also runs whenever `desktop/updater-key.pub` changes). Builds without the key (pushes, the Arch
+package, `tools/install-linux.sh`) work normally but do not offer updates.
 
 ## CI
 
@@ -136,3 +138,4 @@ minute and says which; without `desktop/updater-key.pub` it refuses to start. Bu
 | `tests.yml` | every push and pull request | unit tests, the single-file build, the browser tests (screenshots as an artifact), the desktop-bridge test |
 | `desktop.yml` | pushes that touch the app; "Run workflow" | builds the desktop app (Linux: AppImage and `.deb`; Windows or macOS on request), runs its self-test, keeps the packages as artifacts (they have no update key) |
 | `release.yml` | a published release; "Run workflow" | checks the update key, then signed builds for Linux, Windows and macOS, `latest.json` and `BluePlot.html` attached to the release |
+| `update-key.yml` | changes to `desktop/updater-key.pub`; "Run workflow" | checks that the update key in the secrets opens with its password and is the pair of `desktop/updater-key.pub`, without building or publishing |

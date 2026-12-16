@@ -211,18 +211,19 @@ throws('opj: not an Origin file', () => O.parse(Buffer.from('hello world'), 'x.o
 
 // ---------------------------------------------------------------- .opju writing helpers
 function varint(v) { const out = []; do { let c = v % 128; v = Math.floor(v / 128); if (v) c |= 0x80; out.push(c); } while (v); return Buffer.from(out); }
+/** The run compression of .opju records: c < 0x40, c bytes as they are; 0x80 | (n - 3), n zero bytes; 0xC0 | (n - 3) and a
+ * byte, that byte n times (n from 3 to 66). */
 function zeroRuns(b) {
-  const out = [];
+  const out = [], lit = [];
+  const flush = () => { while (lit.length) { const k = Math.min(63, lit.length); out.push(k, ...lit.splice(0, k)); } };
   let i = 0;
   while (i < b.length) {
-    let z = 0;
-    while (i + z < b.length && b[i + z] === 0 && z < 130) z++;
-    if (z >= 3) { out.push(0x80 | (z - 3)); i += z; continue; }
-    let j = i;
-    while (j < b.length && j - i < 127 && !(b[j] === 0 && b[j + 1] === 0 && b[j + 2] === 0)) j++;
-    out.push(j - i, ...b.subarray(i, j));
-    i = j;
+    let r = 1;
+    while (i + r < b.length && b[i + r] === b[i] && r < 66) r++;
+    if (r >= 3) { flush(); if (b[i] === 0) out.push(0x80 | (r - 3)); else out.push(0xC0 | (r - 3), b[i]); i += r; continue; }
+    lit.push(b[i++]);
   }
+  flush();
   return Buffer.from(out);
 }
 /** FPC compression (the encoder side of the reader's decoder), with 64-bit values as BigInt. */
@@ -292,7 +293,7 @@ function sampleOpju() {
 }
 const u = O.parse(sampleOpju(), 'spectra.opju');
 check('opju: version', /Origin 2019/.test(u.importInfo.version) && /\.opju/.test(u.importInfo.version), u.importInfo.version);
-check('opju: says what is not read', /long names/.test(u.importInfo.warnings[0] || ''), u.importInfo.warnings);
+check('opju: says what is not read', /graphs, notes and folders of this .opju file could not be read/.test(u.importInfo.warnings[0] || ''), u.importInfo.warnings);
 const ub = u.windows.find(w => w.name === 'Book1');
 check('opju: workbook from the dataset names', ub && ub.sheets[0].columns.map(c => c.name).join() === 'A,B,C,D', ub && ub.sheets[0].columns.map(c => c.name));
 const [ua, ubb, uc, ud] = ub.sheets[0].columns;
@@ -318,6 +319,59 @@ check('opju: windows open', u.windows.filter(w => w.geom && w.geom.open).length 
   check('opju: a damaged dataset does not stop the rest', q && q.windows && q.windows.some(w => w.name === 'Book2'), q && (q.message || q.importInfo.warnings));
 }
 
+// ---- .opju windows: a workbook with its column labels, and a graph
+function sampleOpjuGraph() {
+  const Z = bytes => { const z = zeroRuns(bytes); return B([0x80], varint(z.length), z); };
+  const P = data => B(varint(data.length), data, [10]);
+  const label = text => { const t = Buffer.from(text + '\0', 'utf8'); return P(B(varint(t.length), t)); };
+  const parts = [Buffer.from('CPYUA 4.3330 172\n'), block(rec(0x30, [[0x1B, 'f64', 10.1]])), END];
+  const fl = vals => { const b = Buffer.alloc(vals.length * 4); vals.forEach((v, i) => b.writeFloatLE(v, i * 4)); return b; };
+  parts.push(opjuDataset('Book1_A', 0x7003, 4, B([5], varint(3), odd(3), fl([0, 5, 10])), null, { streamed: true }));
+  parts.push(opjuDataset('Book1_B', 0x7003, 4, B([5], varint(3), odd(3), fl([-0.5, 0.25, 0.75])), null, { streamed: true }));
+  parts.push(opjuDataset('Book1_C', 0x7003, 4, B([5], varint(3), odd(3), fl([0.5, 0, -0.25])), null, { streamed: true }));
+  parts.push(Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 10]));
+  // the workbook: window, sheet, columns (the second with a property list before its labels)
+  parts.push(Z(rec(195, [[0x02, 'str', 'Book1'], [0x1B, 'i16', 10], [0x1D, 'i16', 10], [0x1F, 'i16', 400], [0x21, 'i16', 300]])), [1, 0, 10]);
+  parts.push(Z(rec(405, [[0x0F, 'f64', 0], [0x3A, 'f64', 0]])), P(Buffer.from('Sheet1')), [0], P(Buffer.from([1, 2, 3])));
+  const column = (name, ds, role) => Z(rec(519, [[0x04, 'u16', ds], [0x11, 'u8', role], [0x12, 'str', name]]));
+  parts.push(column('A', 1, 3), [1, 0, 10], label('Time\r\nns'));
+  parts.push(column('B', 2, 0), P(B([1, 0x13], 'ColComment', [4, 1])), label('Signal\r\nmV\r\nfirst run'));
+  parts.push(column('C', 3, 0), [1, 0, 10], label('Signal\r\nmV\r\nsecond run\r\nmore notes'));
+  // the graph: window, layer (x 0..10 step 2, y -1..1 step 0.5, its frame), annotations, curves, axes
+  parts.push(Z(rec(195, [[0x02, 'str', 'Graph1'], [0x1B, 'i16', 20], [0x1D, 'i16', 20], [0x1F, 'i16', 500], [0x21, 'i16', 400], [0x23, 'i16', 6432], [0x25, 'i16', 4923], [0x45, 'str', 'Line']])), [1, 0, 10]);
+  parts.push(Z(rec(405, [[0x0F, 'f64', 0], [0x17, 'f64', 10], [0x1F, 'f64', 2], [0x3A, 'f64', -1], [0x42, 'f64', 1], [0x4A, 'f64', 0.5], [0x71, 'i16', 1000], [0x73, 'i16', 500], [0x75, 'i16', 5000], [0x77, 'i16', 4500]])), [0, 10, 0], P(Buffer.from([7, 7, 7])));
+  // 0.5392156862745098 is 41 41 41 41 41 41 e1 3f: a run of one byte inside the record
+  const note = (name, text, o) => B(Z(rec(159, [[0x02, 'u8', 0], [0x03, 'i16', o.l], [0x05, 'i16', o.t], [0x07, 'i16', o.r], [0x09, 'i16', o.b], [0x13, 'f64', 0.5392156862745098], [0x28, 'u8', o.flags], [0x46, 'str', name]])),
+    [0], Z(rec(64, [[0, 'u8', 1], [8, 'f64', 2.5]])), P(Buffer.from(text + '\0', 'latin1')));
+  parts.push(note('YR', '%(?Y)', { l: 5100, t: 1000, r: 5300, b: 3000, flags: 0x32 }));
+  parts.push(note('YL', '%(?Y)', { l: 500, t: 1000, r: 700, b: 3000, flags: 0x22 }));
+  parts.push(note('XB', 'Time (\\i(ns))', { l: 2000, t: 4600, r: 4000, b: 4800, flags: 0x22 }));
+  parts.push(note('Legend', '\\l(1) %(1)\r\n\\l(2) %(2)', { l: 4000, t: 1500, r: 4900, b: 2000, flags: 0x20 }));
+  const auto = [0xF7, 0xFF, 0xFF, 0xFF];
+  const curve = (y, color) => B(Z(rec(519, [[0x04, 'u16', y], [0x23, 'u16', 1], [0x4C, 'u8', 200], [0x11, 'u8', 1], [0x15, 'u16', 250], [0x26, 'u8', 0x61], [0x12E, 'bytes', auto], [0x132, 'bytes', auto], [0x16A, 'bytes', color]])), [0], P(Buffer.from([9, 9])));
+  parts.push(curve(2, [0xE6, 0xAF, 0x2D, 1]), curve(3, auto));
+  const axisList = flags => B(...flags.map(v => Z(rec(519, [[0x26, 'u8', v], [0x16A, 'bytes', auto]]))), [0, 0, 0, 0, 0, 10]);
+  parts.push(axisList([0, 0x40, 0x40, 0x40, 0, 0]), axisList([0, 0, 0x40, 0x40, 0, 0]), axisList([0, 0, 0, 0, 0, 0]));
+  parts.push(Buffer.from([0, 0, 0, 0, 0, 10]));
+  return B(...parts);
+}
+{
+  const q = O.parse(sampleOpjuGraph(), 'graph.opju');
+  const bk = q.windows.find(w => w.kind === 'book'), cols = bk ? bk.sheets[0].columns : [];
+  check('opju windows: column labels', cols.map(c => [c.longName, c.units, c.comments].join('|')).join(';') === 'Time|ns|;Signal|mV|first run;Signal|mV|second run\nmore notes', cols.map(c => [c.longName, c.units, c.comments]));
+  const g = q.windows.find(w => w.kind === 'graph'), GL = g && g.layers[0];
+  check('opju windows: the graph and its curves', g && g.name === 'Graph1' && GL.plots.length === 2 && GL.plots.every(pl => pl.type === 'line'), q.windows.map(w => w.kind + ':' + w.name));
+  if (GL) {
+    check('opju windows: curves named like Origin legends (first line of the comments)', GL.plots.map(pl => pl.name).join() === 'first run,second run', GL.plots.map(pl => pl.name));
+    check('opju windows: curve colours ("Auto" is black)', GL.plots[0].style.color === '#e6af2d' && GL.plots[1].style.color === '#000000', GL.plots.map(pl => pl.style.color));
+    check('opju windows: axis ranges and steps', !GL.axes.x.auto && GL.axes.x.min === 0 && GL.axes.x.max === 10 && GL.axes.x.step === 2 && GL.axes.y.min === -1 && GL.axes.y.max === 1 && GL.axes.y.step === 0.5, [GL.axes.x, GL.axes.y]);
+    check('opju windows: axis titles (custom text and %(?Y))', GL.axes.x.title === 'Time (\\it{ns})' && GL.axes.y.title === 'Signal (mV)', [GL.axes.x.title, GL.axes.y.title]);
+    check('opju windows: grids from the axis records', GL.axes.x.grid === true && GL.axes.y.grid === false && !GL.axes.x.minorGrid, [GL.axes.x.grid, GL.axes.y.grid]);
+    check('opju windows: the legend where Origin put it', GL.legend.show && GL.legend.pos === 'custom' && near(GL.legend.x, 0.75, 1e-9) && near(GL.legend.y, 0.75, 1e-9), GL.legend);
+  }
+  check('opju windows: says that graphs are read', /reads the workbooks, matrices and graphs/.test(q.importInfo.warnings[0] || ''), q.importInfo.warnings);
+}
+
 // ---------------------------------------------------------------- Origin's text escapes
 const T = O.originText;
 check('text: bold, italic, sub, sup', T('\\b(B)\\i(i)H\\-(2)O\\+(+)') === '\\bf{B}\\it{i}H_{2}O^{+}', T('\\b(B)\\i(i)H\\-(2)O\\+(+)'));
@@ -331,6 +385,7 @@ check('text: BluePlot markup characters are escaped', T('x^2_1') === 'x\\^2\\_1'
   const write = (name, bytes) => { const f = path.join(__dirname, 'fixtures', name); if (process.env.WRITE_FIXTURES || !fs.existsSync(f)) fs.writeFileSync(f, bytes); return fs.readFileSync(f); };
   check('fixture: origin_sample.opj is the one this test writes', Buffer.compare(write('origin_sample.opj', sampleOpj()), sampleOpj()) === 0);
   check('fixture: origin_sample.opju is the one this test writes', Buffer.compare(write('origin_sample.opju', sampleOpju()), sampleOpju()) === 0);
+  check('fixture: origin_graph.opju is the one this test writes', Buffer.compare(write('origin_graph.opju', sampleOpjuGraph()), sampleOpjuGraph()) === 0);
 }
 // ---- fixes from the December 2026 bug hunt
 {

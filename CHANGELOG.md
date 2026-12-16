@@ -7,6 +7,10 @@
 - Charts of Excel (`.xlsx`) and OpenDocument (`.ods`) spreadsheets open as graphs of the imported data.
 - GROMACS `.xvg` files open with the graph they describe (title, axis titles, legends, error bars, log axes).
 - QtiPlot graphs without a grid no longer get BluePlot's theme grid.
+- Origin `.opju` projects (Origin 2018 and later) now open with their graphs (curves, colours, axis ranges and titles,
+  grids, legends) and with the long names, units and comments of their columns.
+- Curves from Origin projects are named as Origin's legends name them (first line of the column's comments, else the
+  long name), and legends are placed where Origin put them.
 
 ## 0.1.0 — 2026-12-10
 

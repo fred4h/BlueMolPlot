@@ -42,7 +42,7 @@ Results. The original file is never changed: *Save project* writes a BluePlot `.
 
 | Project | What is opened |
 |---|---|
-| QtiPlot `.qti`, `.qti.gz` (0.7 to 0.9.8, and QtiPlot 1.x text projects) | Tables (column roles, types, dates, comments and formulas), matrices, notes, the folders, the results log and graphs: layers, curves with their colours, lines and symbols, error bars, function curves, colour maps and contours of matrices, axis titles, scales and ranges, legends, text and arrows, and the place of every window. |
+| QtiPlot `.qti`, `.qti.gz` (0.7 to 0.9.8, and QtiPlot 1.x projects in the text or the XML layout) | Tables (column roles, types, dates, comments and formulas), matrices, notes, the folders, the results log and graphs: layers, curves with their colours, lines and symbols, error bars, function curves, colour maps and contours of matrices, axis titles, scales and ranges, legends, text and arrows, and the place of every window. |
 | Origin `.opj` (Origin 4 to Origin 2022b) | Workbooks with all their sheets, the columns' long names, units, comments, roles and formulas, matrices (with their X and Y ranges), notes, the results log, the folders (the windows of the active folder open, as in Origin) and graphs: layers (two layers on the same place become one layer with a right Y axis), curves with their colours, lines and symbols, error bars, function curves, colour maps, axis titles, scales and ranges, grids, legends, text and arrows. |
 | Origin `.opju` (Origin 2018 and later) | The workbooks and matrices **with their data** — numbers, text and missing values. The column long names and units, graphs, notes and folders of `.opju` files are not read yet. To get them: in Origin 2018 to 2022b, or in the free *Origin Viewer*, use *File › Save Project As* with the `.opj` type, and open that file. |
 
@@ -57,8 +57,8 @@ BluePlot reads the type of a file from its content and name:
 | Format | What is read |
 |---|---|
 | CSV, TSV, TXT, DAT… | The delimiter (comma, tab, semicolon, bar, spaces) and a decimal comma are found automatically. Text lines above the numbers become the long names, units (a line like `s, mV`) and comments; `Name (unit)` is split. Lines starting with `#`, `%`, `!`, `;` or `@` are comments (cpptraj's `#Frame` line gives the names). |
-| Excel `.xlsx`, OpenDocument `.ods` | Every sheet, with dates and text cells. |
-| GROMACS `.xvg` | The legends, axis titles with units and every data set (`&`). |
+| Excel `.xlsx`, OpenDocument `.ods` | Every sheet, with dates and text cells, and its charts as graphs (line, scatter, column, bar, area, pie, radar and bubble charts: series, titles, axis titles, log axes, stacking, colours and error bars from cells). |
+| GROMACS `.xvg` | The legends, axis titles with units and every data set (`&`), and the plot the file describes as a graph. |
 | Amber `mdout`, NAMD logs | The energy table of every step. |
 | JSON | An array of rows, of arrays, or an object of columns. |
 

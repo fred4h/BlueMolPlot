@@ -13,7 +13,7 @@ single-file build and in Node.js for the tests.
 | `imagex.js` | `imagex` | PNG, JPEG, WebP, TIFF and picture-PDF encoders (shared with BlueMolecule) |
 | `formula.js` | `formula` | The formula language: tokenizer, parser, compiler to closures (no `eval`), functions |
 | `data.js` | `data` | The project model: workbooks, sheets, columns, matrices, notes, folders; recalculation, sorting, filtering, reshaping; saving and reading projects |
-| `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML) |
+| `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML); an import may also describe graphs (`graphs`: spreadsheet charts, the plot of an `.xvg`) |
 | `stats.js` | `stats` | Distributions, descriptive statistics, least squares (Householder QR), hypothesis tests, ANOVA, correlation |
 | `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt; the model library; bands; peak fitting |
 | `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
@@ -21,7 +21,7 @@ single-file build and in Node.js for the tests.
 | `graph.js` | `graph` | Graphs: model, themes, scales and ticks, layout, axes, legends, annotations, hit testing, export |
 | `plottypes.js` | `plottypes` | The 32 plot types: data resolution, ranges, drawing, colour scales; pie, polar, radar, ternary |
 | `plot3d.js` | `plot3d` | 3D layers: projection, box and grids, surfaces (painter's algorithm), scatter and lines |
-| `make.js` | `make` | From selected columns to plots (roles), multi-panel layouts, matrix and function plots |
+| `make.js` | `make` | From selected columns to plots (roles), multi-panel layouts, matrix and function plots; `fromSpec` turns an importer's graph description into a graph |
 | `native-bridge.js` | `native` | The desktop app's commands (open, save, write, read, clipboard, log, updates) or the browser |
 | `ui.js` | `ui` | Elements, icons, dialogs and forms, menus, context menus, toasts |
 | `sheet-view.js` | `SheetView` | The worksheet grid (virtual rows and columns, editing, selection, clipboard) |
@@ -30,7 +30,7 @@ single-file build and in Node.js for the tests.
 | `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs |
 | `examples.js` | `examples` | The example projects |
 | `workspace.js` | `Workspace` | The windowed workspace (MDI): frames, moving, resizing, states, stacking, cascade and tile |
-| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`) to BluePlot projects |
+| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`: the text layout of 0.7 to 0.9.8 and the XML layout of 1.x) to BluePlot projects |
 | `origin.js` | `origin` | Origin projects (`.opj`, and the datasets of `.opju`) to BluePlot projects; see below |
 | `app.js` | `app` | Project, windows, explorer, menus, shortcuts, undo, files, results log |
 

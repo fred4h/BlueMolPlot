@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- QtiPlot 1.x projects in the XML layout (QtiPlot 1.2): tables, column statistics (computed again on opening),
+  graphs with their curves, colours, axis ranges and titles, grids and legends, hidden and active windows.
+- Charts of Excel (`.xlsx`) and OpenDocument (`.ods`) spreadsheets open as graphs of the imported data.
+- GROMACS `.xvg` files open with the graph they describe (title, axis titles, legends, error bars, log axes).
+- QtiPlot graphs without a grid no longer get BluePlot's theme grid.
+
 ## 0.1.0 — 2026-12-10
 
 The first version.

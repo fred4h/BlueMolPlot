@@ -109,4 +109,71 @@ check('not a QtiPlot file', (() => { try { Q.parse('hello', 'x.qti'); return fal
   const pok = parse(head(1).concat(table('T1', 2, ['x[X]', 'd[Y]'], ['0;0/13', '2;yyyy-MM-dd hh:mm:ss.zzz'], ['0\t1\t2026-02-28 23:59:59.500', '1\t2\t2024-02-29 00:00:00.000'])));
   check('valid dates with milliseconds and a leap day', pok.windows[0].sheets[0].columns[1].type === 'date' && pok.windows[0].sheets[0].columns[1].data[0] === Date.UTC(2026, 1, 28, 23, 59, 59, 500) && pok.windows[0].sheets[0].columns[1].data[1] === Date.UTC(2024, 1, 29));
 }
+// ---- QtiPlot 1.x: the XML layout (a small project written after the layout of QtiPlot 1.2.7's files)
+{
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE qti>
+<qti app="QtiPlot" version="1.2.7" dpi="96" windows="5">
+	<window type="1" name="data" x="0" y="0" w="500" h="400" label="from a run" title="2">
+		<tab rows="5" cols="4" labels="0">
+			<col name="Time" type="6" num="0" prec="13" plot="1" data="0;1;2;3;4"/>
+			<col name="RMSD" type="6" num="0" prec="13" plot="2" data=";1.5;2.5;2;3"/>
+			<col name="err" type="6" num="0" prec="13" plot="5" data="0.1;0.1;0.2;0.2;0.3"/>
+			<col name="note" type="1" plot="0" data="a;b;c;d;e"/>
+		</tab>
+	</window>
+	<window type="1" name="Smoothed1" x="0" y="0" w="200" h="200" state="-1" title="2">
+		<tab rows="3" cols="2" labels="0">
+			<col name="1" type="6" plot="1" data="0;1;2"/>
+			<col name="2" type="6" plot="2" data="1;2;3"/>
+		</tab>
+	</window>
+	<window type="6" name="data-ColStats" x="10" y="10" w="400" h="120" title="2">
+		<tab rows="1" cols="5" labels="0" base="data" stat="1" targets="1">
+			<col name="Col" type="1" plot="1" stat="2"/>
+			<col name="Mean" type="6" plot="2" stat="5"/>
+			<col name="StandardDev" type="6" plot="2" stat="6"/>
+			<col name="Median" type="6" plot="2" stat="15"/>
+			<col name="N" type="6" plot="2" stat="14"/>
+		</tab>
+	</window>
+	<window type="3" name="rmsd_plot" x="500" y="0" w="700" h="500" active="1" dpi="96">
+		<layout cw="700" ch="350" rows="1" cols="1"/>
+		<tab x="0" y="0" w="700" h="350" autoscale="0">
+			<title text="My &lt;i&gt;title&lt;/i&gt;" on="1"/>
+			<canvas x="50" y="40" w="600" h="260"/>
+			<curve type="0" table="data" x="Time" y="RMSD" line="1" lc="#ff0000" lw="1.5" ls="0"/>
+			<curve type="0" table="Smoothed1" x="1" y="2" line="1" lc="#0000ff,51" lw="1" ls="1" on="0"/>
+			<axis id="0" on="1" type="0"><div from="0" to="4" step="1" maj="5" min="4" type="0"/><title text="RMSD / Å" on="1"/></axis>
+			<axis id="1" on="0" type="0"><div from="0" to="1000" step="0" type="0"/><title text="%(?Y)" on="1"/></axis>
+			<axis id="2" on="1" type="0"><div from="0" to="4" step="0.5" maj="9" min="4" type="0"/><title text="%(?X)" on="1"/></axis>
+			<axis id="3" on="0" type="0"><div from="0" to="1000" step="0" type="0"/><title text="%(?X)" on="1"/></axis>
+			<grid xAxis="2" yAxis="0"><majy lc="#a0a0a4" lw="0.5" ls="0"/></grid>
+			<item type="2" name="Legend1" x="0.4" y="3.8" frame="1" on="1" auto="1" text="\\l(1)%(1)&#10;\\l(2) Smoothed"/>
+		</tab>
+	</window>
+</qti>
+`;
+  check('QtiPlot XML is recognised', Q.isQti(xml) && Q.isQtiXml(xml));
+  const p = Q.parse(xml, 'x.qti');
+  const books = p.windows.filter(w => w.kind === 'book'), g = p.windows.find(w => w.kind === 'graph');
+  const data = books.find(b => b.name === 'data'), cols = data.sheets[0].columns;
+  check('xml: a table with roles, types and empty cells', cols.map(c => c.longName + ':' + c.role + ':' + c.type).join() === 'Time:X:num,RMSD:Y:num,err:yErr:num,note:none:text' && isNaN(cols[1].data[0]) && cols[1].data[4] === 3 && cols[3].data[2] === 'c', cols.map(c => [c.longName, c.role, c.type, c.data]));
+  check('xml: a hidden window stays hidden', books.find(b => b.name === 'Smoothed1').geom.open === false);
+  const st = books.find(b => b.name === 'data-ColStats').sheets[0].columns;
+  check('xml: column statistics are computed', st[0].data[0] === 'data_RMSD' && Math.abs(st[1].data[0] - 2.25) < 1e-12 && Math.abs(st[2].data[0] - Math.sqrt(0.41666666666666663)) < 1e-12 && st[3].data[0] === 2.25 && st[4].data[0] === 4, st.map(c => c.data[0]));
+  const L = g.layers[0];
+  check('xml: the graph, its curves and colours', g.name === 'rmsd_plot' && L.plots.length === 2 && L.plots[0].style.color === '#ff0000' && L.plots[1].style.color === '#0000ff33' && L.plots[1].visible === false && L.plots[1].style.lineStyle === 'dash', L.plots.map(q => [q.type, q.style.color, q.visible, q.style.lineStyle]));
+  check('xml: axis ranges, steps and titles (%(?X) is the x column)', !L.axes.x.auto && L.axes.x.max === 4 && L.axes.x.step === 0.5 && L.axes.y.max === 4 && L.axes.y.title === 'RMSD / Å' && L.axes.x.title === 'Time' && L.title === 'My title', [L.axes.x, L.axes.y.title, L.title]);
+  check('xml: the grid as drawn (y lines only)', L.axes.y.grid === true && L.axes.x.grid === false);
+  check('xml: the legend: its place, and a name of its own', L.legend.show && L.legend.frame && L.legend.pos === 'custom' && Math.abs(L.legend.x - 0.1) < 1e-9 && Math.abs(L.legend.y - 0.95) < 1e-9 && L.plots[0].name === 'RMSD' && L.plots[1].name === 'Smoothed', [L.legend, L.plots.map(q => q.name)]);
+  check('xml: the active window', p.active === g.id);
+  const svg = BP.graph.toSVG(p, g);
+  check('xml: the graph draws', svg.includes('<svg') && svg.length > 1000);
+  let bad = '';
+  try { Q.parse('<?xml version="1.0"?><qti app="Other">', 'y.qti'); } catch (e) { bad = e.message; }
+  check('xml: the file of another program is refused', /not a QtiPlot project/.test(bad), bad);
+  const cut = Q.parse(xml.slice(0, xml.indexOf('<window type="3"') + 200), 'cut.qti');
+  check('xml: a file cut short opens what it holds and says so', cut.windows.filter(w => w.kind === 'book').length === 3 && /cut short/.test(cut.importInfo.warnings.join()), cut.importInfo.warnings);
+}
 done('qtiplot');

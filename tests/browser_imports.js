@@ -67,6 +67,22 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   check('Origin .opju: data', await ev(() => BP.app.project.windows.find(w => w.name === 'Book1').sheets[0].columns[3].data.join() === 'Ana,Bruno,Ana,Ana'));
   check('Origin .opju: the report says what is not read', /long names/.test(await lastLog()), await lastLog());
 
+  // graphs that come with files: QtiPlot 1.x (XML), Excel charts, a GROMACS .xvg
+  await open('rmsd127.qti', FIX('qtiplot_127_sample.qti'));
+  await page.waitForTimeout(300);
+  ws = await windows();
+  check('QtiPlot 1.x (XML): tables, statistics and the graph open', ws.some(w => w.name === 'data' && w.kind === 'book') && ws.some(w => w.name === 'data-ColStats') && ws.some(w => w.name === 'rmsd_plot' && w.kind === 'graph'), ws);
+  check('QtiPlot 1.x (XML): the graph is drawn', await page.locator('.mdiwin.active .gcanvas').count() === 1);
+  const graphsBefore = (await windows()).filter(w => w.kind === 'graph').length;
+  await open('charts.xlsx', FIX('charts.xlsx'));
+  await page.waitForTimeout(400);
+  ws = await windows();
+  check('Excel charts become graphs', ws.filter(w => w.kind === 'graph').length === graphsBefore + 4 && ws.some(w => w.name === 'Signals over time'), ws.map(w => w.name));
+  check('… shown in front of their data', await page.locator('.mdiwin.active .gcanvas').count() === 1);
+  await open('rmsd.xvg', btoa('@ title "RMSD"\n@ xaxis label "Time (ns)"\n@ yaxis label "RMSD (nm)"\n@ s0 legend "Backbone"\n0 0.1\n1 0.2\n2 0.15\n'));
+  await page.waitForTimeout(300);
+  check('a .xvg file opens with its graph', (await windows()).filter(w => w.kind === 'graph').length === graphsBefore + 5);
+
   // a damaged file: an error, and the current project stays
   const count = (await windows()).length;
   await open('broken.opj', Buffer.from('CPYA 4.2673 552#\n\x01\x02\x03').toString('base64'));

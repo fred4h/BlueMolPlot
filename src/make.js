@@ -205,5 +205,53 @@
     return g;
   }
 
-  BP.make = { selection, specs, plotColumns, panels, addToGraph, plotMatrix, plotFunction, DIST_TYPES, CAT_TYPES, XYZ_TYPES };
+  /** A graph described by an importer (spreadsheet charts, .xvg files): its series name the imported book's sheets
+   *  and columns by position. spec { name, title, type, x, y, y2: { title, scale, min, max, reverse, show }, legend:
+   *  { show, pos }, barMode, series: [{ sheet, x, y, xErr, yErr, name, type, color, axis }] } */
+  function fromSpec(project, book, spec) {
+    const ref = (si, ci) => { const sh = book.sheets[si], c = sh && ci >= 0 ? sh.columns[ci] : null; return c ? { book: book.id, sheet: sh.id, col: c.id } : null; };
+    const plots = [];
+    for (const s of spec.series || []) {
+      const y = ref(s.sheet, s.y);
+      if (!y) continue;
+      const type = BP.plottypes.TYPES[s.type || spec.type] ? s.type || spec.type : 'line';
+      const data = { y }, x = s.x !== undefined ? ref(s.sheet, s.x) : null;
+      if (x && type !== 'pie') data.x = x;
+      if (s.yErr !== undefined && ref(s.sheet, s.yErr)) data.yErr = ref(s.sheet, s.yErr);
+      if (s.xErr !== undefined && ref(s.sheet, s.xErr)) data.xErr = ref(s.sheet, s.xErr);
+      const pl = G.newPlot(type, data);
+      if (s.name) pl.name = String(s.name);
+      if (s.color) pl.style.color = s.color;
+      if (s.axis === 'y2') pl.axis = 'y2';
+      plots.push(pl);
+    }
+    if (!plots.length) return null;
+    const pie = plots.every(pl => pl.type === 'pie');
+    const g = G.newGraph(project, { name: spec.name ? (project.windows.some(w => w.name === spec.name) ? D.nextName(project, spec.name.replace(/\d+$/, '') || 'Graph') : spec.name) : undefined, layerType: pie ? 'pie' : 'xy' });
+    const L = g.layers[0];
+    L.plots = pie ? plots.slice(0, 1) : plots;
+    if (spec.title) L.title = spec.title;
+    for (const k of ['x', 'y', 'y2']) {
+      const a = spec[k], A = L.axes[k];
+      if (!a || !A) continue;
+      if (a.title) A.title = a.title;
+      if (a.scale && a.scale !== 'linear') A.scale = a.scale;
+      if (a.reverse) A.reverse = true;
+      if (isFinite(a.min) && isFinite(a.max) && a.max > a.min) { A.auto = false; A.min = a.min; A.max = a.max; }
+      if (a.show === false) A.show = false;
+    }
+    if (plots.some(pl => pl.axis === 'y2')) L.axes.y2.show = true;
+    // without its own titles, the axes take the columns' names, as a graph made in BluePlot does
+    const first = plots[0], colName = r => { const c = r && D.colOf(project, r); return c ? D.colLabel(c) : ''; };
+    if (!pie && !L.axes.x.title && first.data.x && !(spec.x && spec.x.title === '' && spec.keepTitles)) L.axes.x.title = colName(first.data.x);
+    if (!pie && !L.axes.y.title && plots.length === 1) L.axes.y.title = colName(first.data.y);
+    if (spec.barMode) L.barMode = spec.barMode;
+    // a legend names the series (or a pie's slices)
+    L.legend.show = spec.legend ? spec.legend.show !== false && (plots.length > 1 || pie) : plots.length > 1;
+    if (L.legend.show && plots.length === 1) L.legend.always = true;
+    if (spec.legend && spec.legend.pos && spec.legend.pos !== 'auto') L.legend.pos = spec.legend.pos;
+    return g;
+  }
+
+  BP.make = { selection, specs, plotColumns, fromSpec, panels, addToGraph, plotMatrix, plotFunction, DIST_TYPES, CAT_TYPES, XYZ_TYPES };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

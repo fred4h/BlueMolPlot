@@ -89,6 +89,23 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   await page.waitForTimeout(300);
   check('a .xvg file opens with its graph', (await windows()).filter(w => w.kind === 'graph').length === graphsBefore + 5);
 
+  // old Excel, MATLAB, netCDF, HDF5 and SQLite files: worksheets and matrices
+  const kinds = async () => (await windows()).reduce((o, w) => { o[w.kind] = (o[w.kind] || 0) + 1; return o; }, {});
+  for (const [file, what] of [['sample.xls', 'Excel 97–2003'], ['v7.mat', 'MATLAB'], ['classic.nc', 'netCDF'], ['sample.h5', 'HDF5'], ['sample.sqlite', 'SQLite']]) {
+    const k0 = await kinds();
+    await open(file, FIX('imports/' + file));
+    await page.waitForTimeout(250);
+    const k1 = await kinds();
+    check(what + ': the file opens as a workbook', (k1.book || 0) === (k0.book || 0) + 1, [k0, k1]);
+    if (/mat|nc|h5/.test(file)) check(what + ': arrays become matrices', (k1.matrix || 0) > (k0.matrix || 0), [k0, k1]);
+  }
+  check('netCDF: the workbook names the file and its variables', await ev(() => BP.app.project.windows.some(w => w.kind === 'book' && /classic\.nc \(netCDF/.test(w.comments) && /temp/.test(w.comments))));
+  check('netCDF: a coordinate variable is the X column', await ev(() => { const b = BP.app.project.windows.find(w => w.kind === 'book' && /classic\.nc/.test(w.comments)); const sh = b.sheets.find(s => s.name === 'time'); return sh && sh.columns[0].role === 'X' && sh.columns[1].longName === 'temp' && isNaN(sh.columns[1].data[2]); }));
+  check('netCDF: the matrix spans its coordinates', await ev(() => { const m = BP.app.project.windows.find(w => w.kind === 'matrix' && /^grid/.test(w.name) && w.x1 === 10); return !!m && m.y0 === -30 && m.y1 === 30 && m.z[6] === 11 && m.xName === 'lon'; }));
+  await ev(() => BP.app.showWindow(BP.app.project.windows.find(w => w.kind === 'matrix' && w.name === 'grid').id));
+  await page.waitForTimeout(200);
+  check('a matrix from a file shows in its window', await page.locator('.mdiwin.active').count() === 1);
+
   // a damaged file: an error, and the current project stays
   const count = (await windows()).length;
   await open('broken.opj', Buffer.from('CPYA 4.2673 552#\n\x01\x02\x03').toString('base64'));

@@ -61,6 +61,14 @@ BluePlot reads the type of a file from its content and name:
 | GROMACS `.xvg` | The legends, axis titles with units and every data set (`&`), and the plot the file describes as a graph. |
 | Amber `mdout`, NAMD logs | The energy table of every step. |
 | JSON | An array of rows, of arrays, or an object of columns. |
+| Excel 97–2003 `.xls` (and Excel 5/95) | Every sheet: numbers, texts, dates, booleans and the results of formulas. |
+| MATLAB `.mat` (v4, v6, v7, v7.3) | Every variable: vectors as columns (vectors of one length share a sheet), matrices and arrays of more dimensions as matrices (one per slice, at most 16), texts and cell arrays of texts as text columns, struct fields as `name.field`, complex numbers as real and imaginary parts, sparse matrices filled in. Single numbers go to a *Scalars* sheet. MATLAB objects (tables, strings, datetimes) are not read: save them as plain arrays. |
+| netCDF `.nc` (classic, 64-bit offset, CDF-5, netCDF-4) | Every variable with its units, long name, missing values and scaling (CF conventions). A coordinate variable (such as `time`) is the X column of the variables along it, and a matrix spans its coordinates (`lon`, `lat`). |
+| HDF5 `.h5`, `.hdf5` | Every dataset (compressed with deflate, shuffle or LZF too): datasets of a group share a sheet, compound datasets become tables, arrays of two or more dimensions become matrices (a short second dimension, like N × 3, becomes columns). |
+| SQLite `.sqlite`, `.db` | Every table as a sheet (views are not imported). |
+
+Arrays of numbers (MATLAB, netCDF, HDF5) open in one workbook, with a matrix for each array of two or more dimensions;
+the workbook's comments list the variables of the file with their sizes.
 
 **File › Import with options** (Ctrl+I) lets you choose the format, delimiter, decimal separator, number of header
 lines and lines to skip. Gzip-compressed files (`.gz`) are read directly. Each file becomes a new workbook.

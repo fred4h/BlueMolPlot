@@ -3,8 +3,8 @@
  * .opj  (Origin 4 to Origin 2022b): workbooks with all their sheets and columns (long names, units, comments, roles,
  *       formulas), matrices, notes, the results log, graphs (layers, curves, axes, titles, legends, text and lines),
  *       the project's folders and the window places.
- * .opju (Origin 2018 and later): the workbooks and matrices with their data (see "opju" below); graphs, notes and
- *       folders of .opju files are not read yet.
+ * .opju (Origin 2018 and later): the workbooks and matrices with their data, the columns' labels and the graphs (see
+ *       ".opju" below); notes and folders of .opju files are not read yet.
  *
  * Origin's file format is not published. This reader is an independent implementation written from the descriptions
  * of the file layout gathered by the liborigin project (block framing, record offsets and codes) and, for .opju, from
@@ -386,7 +386,7 @@
 
   function build(ctx, fileName) {
     const p = D.newProject((fileName || 'Origin project').replace(/\.opju?$/i, '') || 'Origin project');
-    const out = { p, ctx, winFolder: new Map(), noteFolder: new Map(), hiddenFolder: new Set(), refs: [], books: new Map(), mats: new Map(), opened: 0, active: null };
+    const out = { p, ctx, winFolder: new Map(), noteFolder: new Map(), hiddenFolder: new Set(), refs: [], books: new Map(), mats: new Map(), legends: new Map(), opened: 0, active: null };
     buildFolders(out);
     const byName = new Map(ctx.windows.map(w => [w.kind + ':' + w.name, w]));
     // workbooks and matrices in the order of their windows; those without a window after them
@@ -507,6 +507,7 @@
         if (f === 0x02 || f === 0x32) com = (com ? com + '\n' : '') + 'Origin time column: the values are fractions of a day.';
         const role = ci.role || (L ? 'none' : j === 0 ? 'X' : 'Y');
         const col = D.addColumn(sheet, { name: ds.col, longName, units, comments: com, role, type, data });
+        if (comments) out.legends.set(col, comments.split('\n')[0].trim());
         pending.push({ ds, sheet, col });
       });
       // Origin's analysis reports: their cells are links into a results tree that is not part of the data
@@ -608,6 +609,8 @@
   /** The column (or matrix, or function) behind a curve: datasets are numbered from 1 in the file's order. */
   const refOf = (out, k) => (k > 0 ? out.refs[k - 1] || null : null);
   const nameOf = r => (r && r.col ? r.col.longName || r.col.name : r && r.matrix ? r.matrix.name : '');
+  /** A curve's name as Origin's legends show it: the first line of the column's comments, else its long name, else its name. */
+  const legendOf = (out, r) => (r && r.col && out.legends.get(r.col)) || nameOf(r);
   const titleOf = r => (r && r.col ? (r.col.longName || r.col.name) + (r.col.units ? ' (' + r.col.units + ')' : '') : '');
 
   /** A graph layer: axes and curves (texts come later). Answers { Ly, curves (per Origin curve: its plot or null), rect }. */
@@ -629,11 +632,13 @@
     // grids and the sides that show an axis: [minor grid, major grid, ticks 1, line 1, ticks 2, line 2] for x, then y;
     // a tick record with labels has bit 0x40
     const ap = L.axes, shown = v => !!v && v.u8(0x26) !== 0, labels = v => !!v && (v.u8(0x26) & 0x40) !== 0;
+    if (L.opju && !ap[0].length) { ax.x.grid = false; ax.y.grid = false; }   // .opju without axis records found: no grid (Origin draws none by default)
     if (ap[0].length >= 2) { ax.x.minorGrid = shown(ap[0][0]); ax.x.grid = shown(ap[0][1]); }
     if (ap[1].length >= 2) { ax.y.minorGrid = shown(ap[1][0]); ax.y.grid = shown(ap[1][1]); }
     if (ap[0].length >= 6 && !shown(ap[0][3]) && !labels(ap[0][2])) ax.x.show = false;
     if (ap[1].length >= 6 && !shown(ap[1][3]) && !labels(ap[1][2])) ax.y.show = false;
     const right = ap[1].length >= 6 && labels(ap[1][4]);
+    if (ap[0].length >= 6 && ap[1].length >= 6) Ly.frame = shown(ap[0][5]) || shown(ap[1][5]);   // a box, or the axes only
     // curves; error bars join the curve before them
     const curves = [], pending = [];
     for (const c of L.curves) curves.push(curve(out, Ly, c, pending));
@@ -669,16 +674,29 @@
       if (AXIS_TITLES[name]) {
         const t = originText(decode(a.d2, 0, a.d2.length), subst), k = AXIS_TITLES[name];
         if (!t) continue;
-        if (b.right) { if (k === 'y' || k === 'y2') ax.y2.title = t; }
-        else if (k === 'x2') { if (!ax.x.title) ax.x.title = t; }
-        else if (k === 'y2') { if (ax.y2.show) ax.y2.title = t; else if (!ax.y.title) ax.y.title = t; }
-        else ax[k].title = t;
+        let A = null;
+        if (b.right) { if (k === 'y' || k === 'y2') A = ax.y2; }
+        else if (k === 'x2') { if (!ax.x.title) A = ax.x; }
+        else if (k === 'y2') { if (ax.y2.show) A = ax.y2; else if (!ax.y.title) A = ax.y; }
+        else A = ax[k];
+        if (A) { A.title = t; const tc = textColor(a.h); if (tc) A.titleColor = tc; }
         continue;
       }
-      if (/^legend$/i.test(name)) { legend(Ly, decode(a.d2, 0, a.d2.length), subst, curveAt); continue; }
-      if (SKIP_TEXT.test(name)) continue;
       const r = { l: a.h.i16(0x03), t: a.h.i16(0x05), r: a.h.i16(0x07), b: a.h.i16(0x09) };
-      const color = colorAt(a.h, 0x33), col = color && color !== '#000000' ? color : null;
+      if (/^legend$/i.test(name)) {
+        legend(Ly, decode(a.d2, 0, a.d2.length), subst, curveAt);
+        // where Origin put it: its corner inside the layer's frame (both in page units)
+        const f = b.rect;
+        const pw = w.width > 0 ? w.width : Infinity, ph = w.height > 0 ? w.height : Infinity;
+        if (f && f.r > f.l && f.b > f.t && r.r > r.l && r.b > r.t && r.l >= 0 && r.t >= 0 && r.l < pw && r.t < ph) {
+          Ly.legend.pos = 'custom';
+          Ly.legend.x = Math.max(0, Math.min(0.95, (r.l - f.l) / (f.r - f.l)));
+          Ly.legend.y = Math.max(0.05, Math.min(1, 1 - (r.t - f.t) / (f.b - f.t)));
+        }
+        continue;
+      }
+      if (SKIP_TEXT.test(name)) continue;
+      const col = textColor(a.h);
       if (kind === 0x00) {
         const t = originText(decode(a.d2, 0, a.d2.length), subst);
         if (!t) continue;
@@ -702,9 +720,15 @@
       else if (a.d1.n === 40 && a.d1.u8(0) === 4) skip(ctx, 'pictures on graphs');
     }
   }
+  /** A text's colour, when not black: as a curve's colour, or a palette index with 7 in its last byte (.opju). */
+  function textColor(h) {
+    const c = colorAt(h, 0x33) || (h.u8(0x36) === 7 && h.u8(0x33) < 0x64 ? PALETTE[h.u8(0x33)] || null : null);
+    return c && c !== '#000000' ? c : null;
+  }
   /** The legend's text: "\l(1) %(1)" or "\l(2.1) %(2.1)" lines; a line with words of its own renames its curve. */
   function legend(Ly, text, subst, curveAt) {
     Ly.legend.show = true;
+    Ly.legend.always = true;   // Origin shows a legend of one curve too
     for (const line of String(text).split(/\r\n|\r|\n/)) {
       const m = /\\l\((\d+)(?:\.(\d+))?\)(.*)$/.exec(line);
       if (!m) continue;
@@ -720,8 +744,10 @@
     const h = c.h, type = h.u8(0x4C);
     const yr = refOf(out, h.u16(0x04)), xr = refOf(out, h.u16(0x23));
     if (ERRORS[type]) {
-      // error bars belong to the curve drawn before them (the last one with the same x)
-      const host = [...Ly.plots].reverse().find(pl => pl.data && pl.data.y && (!xr || !xr.ref || !pl.data.x || pl.data.x.col === xr.ref.col)) || null;
+      // error bars belong to a curve drawn before them: the one whose y data they name in place of an x (Origin 2018
+      // and later), else the last one with the same x
+      const before = [...Ly.plots].reverse().filter(pl => pl.data && pl.data.y);
+      const host = (xr && xr.ref && before.find(pl => pl.data.y.col === xr.ref.col)) || before.find(pl => !xr || !xr.ref || !pl.data.x || pl.data.x.col === xr.ref.col) || null;
       pending.push({ dir: ERRORS[type], err: yr && yr.ref, host });
       return null;
     }
@@ -763,11 +789,13 @@
         if (xr && xr.ref && t !== 'histogram' && t !== 'pie') data.x = xr.ref;
         if (t === 'floating') { pl = G.newPlot('column', data); } else pl = G.newPlot(t, data);
       }
-      pl.name = nameOf(yr);
+      pl.name = legendOf(out, yr);
       out.refByPlot.set(pl.id + ':y', yr);
       if (xr) out.refByPlot.set(pl.id + ':x', xr);
     }
     style(h, pl, type, ctx);
+    // .opju: a line whose colour is "Auto" (and in no group that gives it one) is drawn in Origin's default colour
+    if (c.opju && /^(line|linesymbol)$/.test(pl.type) && !pl.style.color && h.u8(0x16A) === 0xF7 && h.u8(0x16D) === 0xFF) pl.style.color = '#000000';
     if (h.u8(0x26) === 33) pl.visible = false;
     if (type === 213 || type === 216) Ly.barMode = 'stack';
     if (type === 214) Ly.areaMode = 'stack';
@@ -794,6 +822,7 @@
       st.symbol = SYMBOL[shape] || 'circle';
       if (size > 0) st.symbolSize = Math.max(1.5, Math.min(30, size * 0.6));
       if (sc && (t !== 'linesymbol' || !lc)) st.color = sc;
+      else if (sc && sc !== lc) st.symbolColor = sc;
       if (interior === 1 || interior === 3) st.symbolFill = 'hollow';
       else if (sf && sf !== (sc || lc) && interior !== 0) st.fill = sf;
     }
@@ -814,8 +843,7 @@
   // ---------------------------------------------------------------- .opju
   /* Origin 2018 and later write .opju: the same records as .opj, more compactly. What is read here: the global header
    * (as in .opj), then the datasets. Each dataset is
-   *   0x80, a varint size and the header record, compressed by runs of zero bytes (a control byte c: c & 0x80 → (c & 0x7F) + 3
-   *     zero bytes, else c literal bytes follow);
+   *   0x80, a varint size and the header record, compressed by runs (see unruns);
    *   a varint size and a 24-byte descriptor (8 bytes of size, the payload's length, 8 bytes of checksum; the length is
    *     0x2222222222222222 when it must be found by reading the payload);
    *   "\n" and the payload: a kind byte, the row count (varint), then segments ("ff ff", their value count, 0 for numbers or
@@ -825,8 +853,30 @@
    *     floats and integers are stored as they are; text columns hold each cell as a varint length and its UTF-8 bytes;
    *   a varint size and the dataset's properties (with "\n" when not empty; the string table of text columns is here),
    *     then 3 bytes.
-   * Every dataset is checked (row counts, lengths) and skipped with a warning when it does not decode exactly. The windows,
-   * notes and folders that follow are not read yet. */
+   * Every dataset is checked (row counts, lengths) and skipped with a warning when it does not decode exactly. The windows
+   * that follow are read by readOpjuWindows; the notes and folders after them are not read yet. */
+  /** The records of .opju are compressed by runs. Control bytes: 0x01 to 0x3F, that many bytes follow as they are;
+   * 0x80 to 0xBF, (c & 0x3F) + 3 zero bytes; 0xC0 to 0xFF, the next byte (c & 0x3F) + 3 times. Answers the bytes, or null
+   * when the data do not decode exactly (another control byte, a run past the end, more than max bytes). */
+  let runsBuf = new Uint8Array(4096);
+  function unruns(u8, from, end, max) {
+    let q = from, o = 0, out = runsBuf;
+    while (q < end) {
+      const c = u8[q++];
+      let k = c & 0x80 ? (c & 0x3F) + 3 : c;
+      if (o + k > max) return null;
+      if (o + k > out.length) { const b = new Uint8Array(Math.min(max, Math.max(out.length * 2, o + k))); b.set(out.subarray(0, o)); out = runsBuf = b; }
+      if (c & 0x80) {
+        if (c & 0x40) { if (q >= end) return null; out.fill(u8[q++], o, o + k); }
+        else out.fill(0, o, o + k);
+      } else {
+        if (!c || c & 0x40 || q + c > end) return null;
+        out.set(u8.subarray(q, q + c), o); q += c;
+      }
+      o += k;
+    }
+    return out.slice(0, o);
+  }
   const OPJU_STREAMED_LO = 0x22222222;
   function readOpju(ctx, u8) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.length);
@@ -850,10 +900,9 @@
         pos = at + 1;
         const n = varint();
         if (n < 8 || n > 65536 || pos + n > u8.length) return null;
-        const out = [], end = pos + n;
-        while (pos < end) { const c = u8[pos++]; if (c & 0x80) { for (let k = (c & 0x7F) + 3; k > 0; k--) out.push(0); } else { if (pos + c > end) return null; for (let k = 0; k < c; k++) out.push(u8[pos++]); } }
-        if (out.length < 0x60 || out.length > 4096) return null;
-        const h = view(Uint8Array.from(out)), name = h.str(0x58, 25);
+        const end = pos + n, out = unruns(u8, pos, end, 4096);
+        if (!out || out.length < 0x60) return null;
+        const h = view(out), name = h.str(0x58, 25);
         if (named ? !/^[A-Za-z][\w.@]*$/.test(name) : !/^([A-Za-z][\w.@]*)?$/.test(name)) return null;
         return { h, name, end };
       } catch (e) { return null; } finally { pos = save; }
@@ -898,7 +947,119 @@
       if (hd.name) dataset(ctx, hd.h, null, res.values);
     }
     if (!count) throw new Error('No data could be found in this .opju project.');
-    ctx.opjuNote = 'From .opju files BluePlot reads the workbooks and matrices with their data. Column long names, units and roles, graphs, notes and folders of .opju files are not read yet: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.';
+    // the windows: workbooks (column names, long names, units, comments), matrices and graphs
+    let graphs = 0;
+    try { readOpjuWindows(ctx, u8, pos); graphs = ctx.windows.filter(w => w.kind === 'graph').length; }
+    catch (e) { ctx.windows = []; ctx.warnings.push('The windows of this .opju project could not be read (' + e.message + '); the workbooks and matrices open with their data.'); }
+    ctx.opjuNote = graphs ? 'From .opju files BluePlot reads the workbooks, matrices and graphs (curves, axis ranges and titles, legends); the notes, folders and some styles of .opju files are not read yet: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.'
+      : 'From .opju files BluePlot reads the workbooks and matrices with their data. The graphs, notes and folders of this .opju file could not be read: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.';
+  }
+  /* The windows of an .opju file. Their records are those of .opj (the same fields at the same places, with more fields
+   * after them), each written as 0x80, a varint size and the record compressed by runs (unruns), between entries
+   * BluePlot skips (properties, previews, styles). They are recognised by what they hold:
+   *   a window header starts with two zero bytes and the window's name, and 01 00 0a follows it;
+   *   a layer header comes after a window header (or another layer) and is followed by the layer's name (a varint
+   *     size, the name, "\n");
+   *   an annotation (axis titles, the legend, texts: a header of 159 bytes with its name at 0x46) is followed by a zero
+   *     byte, its second record (compressed as the others, or a zero byte and a plain .opj block), then its text (a
+   *     varint size, the text, "\n"; or an .opj block);
+   *   a curve (data plot, or a workbook's column) names its dataset at 0x04 (and its x dataset at 0x23); a column is
+   *     followed by its properties (01 00 0a when it has none) and its labels (a varint size, then the text's length
+   *     and the text: long name, units and comments on lines of their own);
+   *   after a layer's curves come the records of its x, y and z axes (grids, ticks, lines: records like a curve's that
+   *     name no dataset), each list ended by 00 00 00 00 00 0a.
+   * Windows in which nothing is recognised are left out. */
+  function readOpjuWindows(ctx, u8, from) {
+    const n = u8.length, nds = ctx.datasets.length;
+    const varint = at => { let v = 0, sh = 0, c; do { if (at >= n) return null; c = u8[at++]; v += (c & 0x7F) * Math.pow(2, sh); sh += 7; } while (c & 0x80 && sh < 35); return c & 0x80 ? null : [v, at]; };
+    /** A record at at (0x80, varint size, data compressed by runs): { d, end }, or null when it does not decode exactly. */
+    const zrec = at => {
+      if (u8[at] !== 0x80) return null;
+      const vi = varint(at + 1);
+      if (!vi || vi[0] < 4 || vi[0] > 1048576 || vi[1] + vi[0] > n) return null;
+      const end = vi[1] + vi[0], d = unruns(u8, vi[1], end, 65536);
+      return d ? { d, end } : null;
+    };
+    /** A plain .opj block at at (a 4-byte size, "\n", the bytes and "\n" unless empty): { d, end }, or null. */
+    const block = at => {
+      if (at + 5 > n || u8[at + 4] !== 10) return null;
+      const k = u8[at] + u8[at + 1] * 256 + u8[at + 2] * 65536 + u8[at + 3] * 16777216;
+      if (k > 65536 || at + 5 + k > n || (k && u8[at + 5 + k] !== 10)) return null;
+      return { d: u8.subarray(at + 5, at + 5 + k), end: at + 5 + k + (k ? 1 : 0) };
+    };
+    /** A varint-sized entry ending with "\n" at at: { d, end }, or null. */
+    const prec = (at, max) => { const vi = varint(at); if (!vi || vi[0] > (max || 1048576) || vi[1] + vi[0] >= n || u8[vi[1] + vi[0]] !== 10) return null; return { d: u8.subarray(vi[1], vi[1] + vi[0]), end: vi[1] + vi[0] + 1 }; };
+    const ident = (d, at, len) => { let e = at; while (e < at + len && e < d.length && d[e]) e++; const s = String.fromCharCode.apply(null, d.subarray(at, e)); return s; };
+    let w = null, L = null, found = 0, axisList = 0;
+    for (let at = from; at < n - 4; at++) {
+      if (u8[at] !== 0x80) continue;
+      const r = zrec(at);
+      if (!r || r.d.length < 24) continue;
+      const d = r.d, len = d.length, h = view(d);
+      // a window
+      if (len >= 0x80 && d[0] === 0 && d[1] === 0 && u8[r.end] === 1 && u8[r.end + 1] === 0 && u8[r.end + 2] === 10 && /^[A-Za-z][\w]{0,24}$/.test(ident(d, 2, 25))) {
+        w = windowHeader(ctx, h);
+        w.opju = true;
+        ctx.windows.push(w);
+        L = null;
+        at = r.end + 2;
+        continue;
+      }
+      if (!w) continue;
+      // a layer: its name follows
+      const lname = len >= 0x100 && (!L || L.curves.length || L.annotations.length) ? prec(r.end, 64) : null;
+      if (lname && lname.d.every(b => b >= 0x20) && isFinite(h.f64(0x0F)) && isFinite(h.f64(0x3A))) {
+        L = { h, annotations: [], curves: [], axes: [[], [], []], opju: true };
+        axisList = 0;
+        w.layers.push(L);
+        at = r.end - 1;
+        continue;
+      }
+      if (!L) continue;
+      // an annotation: 0, its second record (compressed, or 0 and a plain .opj block), its text
+      if (len >= 120 && len <= 400 && u8[r.end] === 0) {
+        const name = ident(d, 0x46, 41);
+        if (/^[\x20-\x7e]*$/.test(name)) {
+          const d1 = zrec(r.end + 1) || (u8[r.end + 1] === 0 ? block(r.end + 2) : null);
+          if (d1) {
+            const t = prec(d1.end, 65536) || block(d1.end);
+            L.annotations.push({ h, d1: view(d1.d), d2: t ? t.d : EMPTY, group: null, name });
+            at = d1.end - 1;   // the text is not skipped: an entry that only looks like one must not hide what follows
+            continue;
+          }
+        }
+      }
+      // the axes of a graph layer: lists of records that name no dataset, one after the other
+      const ds = h.u16(0x04), type = h.u8(0x4C);
+      if (w.kind === 'graph' && L.curves.length && axisList < 3 && len >= 0x100 && ds === 0 && h.u16(0x23) === 0) {
+        const list = [h];
+        let end = r.end, next;
+        while (list.length < 16 && (next = zrec(end)) && next.d.length === len) { list.push(view(next.d)); end = next.end; }
+        if (list.length >= 6 && u8[end] === 0 && u8[end + 1] === 0 && u8[end + 5] === 10) { L.axes[axisList++] = list; at = end + 5; continue; }
+      }
+      // a curve, or a worksheet column (with its comments after it)
+      if (len >= 0x100 && ds >= 1 && ds <= nds && h.u16(0x23) <= nds && ((type >= 200 && type <= 245) || (w.kind !== 'graph' && /^[A-Za-z][\w]{0,25}$/.test(h.str(0x12, 26))))) {
+        let com = EMPTY, end = r.end;
+        // a column: its properties (01 00 0a when it has none), then its labels as a length and the text
+        const props = w.kind !== 'graph' ? prec(end, 65536) : null;
+        if (props) {
+          end = props.end;
+          const t = prec(end, 65536), vi = t && t.d.length > 1 ? (() => { let v = 0, sh = 0, q = 0, c; do { c = t.d[q++]; v += (c & 0x7F) * Math.pow(2, sh); sh += 7; } while (c & 0x80 && q < 4); return [v, q]; })() : null;
+          if (vi && vi[0] > 0 && vi[1] + vi[0] <= t.d.length) { com = t.d.subarray(vi[1], vi[1] + vi[0]); end = t.end; }
+        }
+        L.curves.push({ h, d: com, opju: true });
+        found++;
+        at = end - 1;
+      }
+    }
+    // layers of worksheets whose window was not recognised (they hold the worksheet's own annotations and no curves)
+    // are not layers of the graph before them; a "graph" in which nothing was recognised is something else (a note,
+    // a report): left out
+    for (const x of ctx.windows) if (x.kind === 'graph') x.layers = x.layers.filter(y => y.curves.length || !y.annotations.some(a => /^(_LGS2|SCT|__WIPR)$/.test(a.name)) || y.annotations.some(a => AXIS_TITLES[a.name]));
+    ctx.windows = ctx.windows.filter(x => x.kind !== 'graph' || x.layers.some(y => y.curves.length));
+    ctx.windows.forEach((x, i) => { x.index = i; });
+    fixNames(ctx);
+    return found;
   }
   /** After the last dataset comes an .opj-style empty record (00 00 00 00 0a): the windows begin. */
   function opjuEnd(u8, from, to) { for (let q = from; q < to - 4; q++) if (u8[q] === 0 && u8[q + 1] === 0 && u8[q + 2] === 0 && u8[q + 3] === 0 && u8[q + 4] === 10) return true; return false; }

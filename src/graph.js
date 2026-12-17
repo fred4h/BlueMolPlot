@@ -487,7 +487,7 @@
         else { P.text(pos + sgn * off, p, labs[j], { size: tickSize, family: fam, color: col, anchor: sgn < 0 ? 'end' : 'start', base: 'middle' }); maxW = Math.max(maxW, D.measure(labs[j], tickSize, fam)); }
       });
       if (a.title) {
-        const tsty = { size: titleSize, family: fam, color: col, anchor: 'middle', bold: !!th.boldTitles };
+        const tsty = { size: titleSize, family: fam, color: a.titleColor || col, anchor: 'middle', bold: !!th.boldTitles };
         if (horiz) P.text(frame.x + frame.w / 2, pos + off + tickSize * 1.15 + titleSize * 1.15, a.title, tsty);
         else P.text(pos + sgn * (off + maxW + titleSize * 0.55), frame.y + frame.h / 2, a.title, Object.assign(tsty, { rotate: sgn < 0 ? 90 : -90, base: sgn < 0 ? 'bottom' : 'bottom' }));
       }
@@ -538,7 +538,12 @@
     const m = env.fs * 0.5;
     if (pos === 'auto') pos = L.type === 'xy' ? bestCorner(out, frame, s, m) : 'tr';
     let x, y;
-    if (pos === 'custom') { x = frame.x + L.legend.x * frame.w; y = frame.y + (1 - L.legend.y) * frame.h; }
+    if (pos === 'custom') {
+      x = frame.x + L.legend.x * frame.w; y = frame.y + (1 - L.legend.y) * frame.h;
+      // inside the frame when it fits (a legend placed for another program's fonts can be wider here)
+      if (s.w < frame.w) x = Math.max(frame.x, Math.min(x, frame.x + frame.w - s.w));
+      if (s.h < frame.h) y = Math.max(frame.y, Math.min(y, frame.y + frame.h - s.h));
+    }
     else if (pos === 'right' || pos === 'outside-right') { x = frame.x + frame.w + env.fs * (out.colorbar ? 6 : 1) + (out.axes && out.axes.y2 ? env.fs * 4 : 0); y = frame.y; }
     else if (pos === 'top') { x = frame.x + (frame.w - s.w) / 2; y = frame.y - s.h - env.fs * 0.3; }
     else if (pos === 'bottom') { x = frame.x + (frame.w - s.w) / 2; y = out.box ? out.box.y + out.box.h - s.h - env.fs * 0.2 : frame.y + frame.h + env.fs * 3; }

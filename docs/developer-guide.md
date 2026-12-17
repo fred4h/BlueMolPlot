@@ -13,7 +13,7 @@ single-file build and in Node.js for the tests.
 | `imagex.js` | `imagex` | PNG, JPEG, WebP, TIFF and picture-PDF encoders (shared with BlueMolecule) |
 | `formula.js` | `formula` | The formula language: tokenizer, parser, compiler to closures (no `eval`), functions |
 | `data.js` | `data` | The project model: workbooks, sheets, columns, matrices, notes, folders; recalculation, sorting, filtering, reshaping; saving and reading projects |
-| `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML) |
+| `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML); an import may also describe graphs (`graphs`: spreadsheet charts, the plot of an `.xvg`) |
 | `stats.js` | `stats` | Distributions, descriptive statistics, least squares (Householder QR), hypothesis tests, ANOVA, correlation |
 | `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt; the model library; bands; peak fitting |
 | `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
@@ -21,7 +21,7 @@ single-file build and in Node.js for the tests.
 | `graph.js` | `graph` | Graphs: model, themes, scales and ticks, layout, axes, legends, annotations, hit testing, export |
 | `plottypes.js` | `plottypes` | The 32 plot types: data resolution, ranges, drawing, colour scales; pie, polar, radar, ternary |
 | `plot3d.js` | `plot3d` | 3D layers: projection, box and grids, surfaces (painter's algorithm), scatter and lines |
-| `make.js` | `make` | From selected columns to plots (roles), multi-panel layouts, matrix and function plots |
+| `make.js` | `make` | From selected columns to plots (roles), multi-panel layouts, matrix and function plots; `fromSpec` turns an importer's graph description into a graph |
 | `native-bridge.js` | `native` | The desktop app's commands (open, save, write, read, clipboard, log, updates) or the browser |
 | `ui.js` | `ui` | Elements, icons, dialogs and forms, menus, context menus, toasts |
 | `sheet-view.js` | `SheetView` | The worksheet grid (virtual rows and columns, editing, selection, clipboard) |
@@ -30,8 +30,8 @@ single-file build and in Node.js for the tests.
 | `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs |
 | `examples.js` | `examples` | The example projects |
 | `workspace.js` | `Workspace` | The windowed workspace (MDI): frames, moving, resizing, states, stacking, cascade and tile |
-| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`) to BluePlot projects |
-| `origin.js` | `origin` | Origin projects (`.opj`, and the datasets of `.opju`) to BluePlot projects; see below |
+| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`: the text layout of 0.7 to 0.9.8 and the XML layout of 1.x) to BluePlot projects |
+| `origin.js` | `origin` | Origin projects (`.opj`, and the datasets, workbooks and graphs of `.opju`) to BluePlot projects; see below |
 | `app.js` | `app` | Project, windows, explorer, menus, shortcuts, undo, files, results log |
 
 Graph coordinates are in points (1/72 inch); a page is `width × height` millimetres. A plot refers to its columns by
@@ -51,11 +51,15 @@ offsets and codes; no code is shared, so BluePlot stays MIT-licensed) and, for `
   `Book_Column` or `Book_Column@sheet`; matrices and functions have no "_"), then the windows with their layers,
   annotations (titles, legends, texts, lines), curves (for worksheets: the columns' roles, formats and
   "long name\r\nunits\r\ncomments"), axis records, then parameters, notes and the project tree.
-- `.opju`: the same records, written more compactly. Headers are compressed by runs of zero bytes; data are runs of
-  repeated values and runs of distinct values; doubles in the latter are compressed with FPC (Burtscher and
-  Ratanaworabhan, 2009: FCM and DFCM hash predictors, 4-bit codes, XOR residuals), text cells are indexes into an
-  LZ4-compressed string table. Only the datasets are read; each one is checked (row counts, lengths) and skipped with
-  a warning if it does not decode exactly.
+- `.opju`: the same records, written more compactly. Records are written as 0x80, a varint size and the record
+  compressed by runs (a control byte below 0x40: that many bytes as they are; 0x80 to 0xBF: (c & 0x3F) + 3 zero
+  bytes; 0xC0 to 0xFF: the next byte (c & 0x3F) + 3 times). Data are runs of repeated values and runs of distinct
+  values; doubles in the latter are compressed with FPC (Burtscher and Ratanaworabhan, 2009: FCM and DFCM hash
+  predictors, 4-bit codes, XOR residuals), text cells are indexes into an LZ4-compressed string table. Each dataset is
+  checked (row counts, lengths) and skipped with a warning if it does not decode exactly. The windows follow: their
+  records keep the `.opj` fields at the `.opj` offsets (window headers, layers, annotations of 159 bytes, curves and
+  columns of 519 bytes, the three axis lists of each graph layer), between entries BluePlot skips (property lists,
+  previews); `readOpjuWindows` recognises them by what they hold and drops a graph in which nothing was found.
 
 `tests/test_origin.js` writes its own small `.opj` and `.opju` files record by record (with an FPC encoder), so the
 tests need no third-party projects; those files are also the fixtures of `tests/browser_imports.js`.

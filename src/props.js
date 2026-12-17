@@ -167,6 +167,7 @@
       wrap.append(
         cur === 'y2' ? chk('Show the right Y axis', () => a.show !== false && (a.show || L.plots.some(p => p.axis === 'y2')), v => { a.show = v; }) : chk('Show the axis', () => a.show !== false, v => { a.show = v; }),
         text('Title', () => a.title, v => { a.title = v; }, { what: 'Axis title', title: 'Rich text: x^{2}, CO_{2}, \\alpha, \\Delta, \\circ' }),
+        a.title ? color('Title colour', () => a.titleColor || '', v => { a.titleColor = v || null; }, a.color || '#1a1a1a') : null,
         row('Range', inlineChk('Automatic', () => a.auto, v => { a.auto = v; })),
         row('From … to', numInput(() => a.min, v => { if (v !== null) { a.min = v; a.auto = false; } }, 'Axis minimum'), numInput(() => a.max, v => { if (v !== null) { a.max = v; a.auto = false; } }, 'Axis maximum')),
         L.type === 'xy' || L.type === 'polar' ? sel('Scale', Object.entries(G.SCALE_NAMES), () => a.scale, v => { a.scale = v; a.auto = true; }) : null,
@@ -237,7 +238,8 @@
     if (hasSym) {
       out.append(row('Symbol', h('select', { onchange: e => commit('Symbol', () => S('symbol', e.target.value)) }, [['none', 'none']].concat(BP.draw.SYMBOLS.map(k => [k, BP.draw.SYMBOL_NAMES[k]])).map(([v, l]) => h('option', { value: v, selected: eff.symbol === v }, l))),
         numInput(() => eff.symbolSize, v => S('symbolSize', v === null ? '' : Math.max(0.5, Math.min(60, v))), 'Symbol size', { step: 0.5, min: 0.5, title: 'Size (pt)' })),
-        row('Symbol fill', h('select', { onchange: e => commit('Symbol fill', () => S('symbolFill', e.target.value)) }, [['solid', 'Solid'], ['hollow', 'Hollow']].map(([v, l]) => h('option', { value: v, selected: eff.symbolFill === v }, l))), inlineChk('Edge', () => eff.edge !== false, v => S('edge', v ? '' : false))));
+        row('Symbol fill', h('select', { onchange: e => commit('Symbol fill', () => S('symbolFill', e.target.value)) }, [['solid', 'Solid'], ['hollow', 'Hollow']].map(([v, l]) => h('option', { value: v, selected: eff.symbolFill === v }, l))), inlineChk('Edge', () => eff.edge !== false, v => S('edge', v ? '' : false))),
+        color('Symbol colour', () => st.symbolColor || '', v => S('symbolColor', v), st.color || autoColor || '#1f77b4'));
     }
     if (['line', 'linesymbol', 'spline', 'step', 'area', 'kde', 'function'].includes(p.type)) out.appendChild(row('Fill under', inlineChk('Fill', () => p.type === 'area' || st.fillArea, v => S('fillArea', v || '')), numInput(() => eff.fillOpacity, v => S('fillOpacity', v === null ? '' : Math.max(0, Math.min(1, v))), 'Fill opacity', { step: 0.05, min: 0, max: 1, title: 'Opacity of the fill (0–1)' })));
     if (['line', 'linesymbol', 'scatter', 'spline', 'step', 'stem', 'column', 'bar', 'bubble', 'cscatter', 'polar', 'scatter3d'].includes(p.type) || p.type === 'band')

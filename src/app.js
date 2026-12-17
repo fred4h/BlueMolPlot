@@ -556,15 +556,22 @@
     let res;
     try { res = BP.io.importBytes(name, bytes, opts); }
     catch (e) { toast(name + ': ' + e.message, 'error'); return null; }
-    let book;
+    let book, graphs = 0;
     app.commit('Import ' + name, () => {
       const base = name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').slice(0, 24) || 'Data';
       const sheets = res.sheets.map(s => { const sh = D.newSheet(s.name || 'Sheet1', 0); for (const c of s.columns) D.addColumn(sh, { name: undefined, longName: c.longName, units: c.units, comments: c.comments, role: c.role, type: c.type, data: c.data }); return sh; });
       book = D.newBook(app.project, { name: app.project.windows.some(w => w.name === base) ? D.nextName(app.project, base) : base, title: res.title || name, sheets: sheets.length ? sheets : [D.newSheet('Sheet1')] });
       book.comments = 'Imported from ' + name + ' (' + res.formatName + ')' + (res.info ? '\n' + res.info : '');
-      if (app.project.windows.length === 1 && app.project.name === 'Untitled') app.project.name = base;
+      // the graphs the file holds (spreadsheet charts) or describes (.xvg)
+      for (const spec of res.graphs || []) { try { if (BP.make.fromSpec(app.project, book, spec)) graphs++; } catch (e) { (res.warnings = res.warnings || []).push('A graph of the file could not be made (' + e.message + ').'); } }
+      if (app.project.windows.length === 1 + graphs && app.project.name === 'Untitled') app.project.name = base;
     });
-    if (book) { app.showWindow(book.id); const n = book.sheets.reduce((s, x) => s + D.rowCount(x), 0); BP.ui.status('Imported ' + name + ': ' + book.sheets.length + ' sheet(s), ' + n + ' rows (' + res.formatName + ')'); if (res.warnings && res.warnings.length) toast(res.warnings.slice(0, 3).join(' '), 'error'); }
+    if (book) {
+      app.showWindow(book.id);
+      // the file's graphs come in front of their data
+      const made = app.project.windows.filter(w => w.kind === 'graph').slice(-graphs);
+      if (graphs) for (const g of made) app.showWindow(g.id);
+      const n = book.sheets.reduce((s, x) => s + D.rowCount(x), 0); BP.ui.status('Imported ' + name + ': ' + book.sheets.length + ' sheet(s), ' + n + ' rows' + (graphs ? ', ' + graphs + ' graph' + (graphs > 1 ? 's' : '') : '') + ' (' + res.formatName + ')'); if (res.warnings && res.warnings.length) toast(res.warnings.slice(0, 3).join(' '), 'error'); }
     return book;
   }
   app.open = async () => {

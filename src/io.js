@@ -188,7 +188,7 @@
 
   // ---------------------------------------------------------------- GROMACS .xvg
   function parseXvg(text) {
-    const L = lines(text), legends = {}, sets = [[]];
+    const L = lines(text), legends = {}, sets = [[]], logAxes = {};
     let title = '', xl = '', yl = '', type = 'xy';
     for (const s of L) {
       if (!s.trim() || s.startsWith('#')) continue;
@@ -200,6 +200,7 @@
         else if ((m = /@\s*s(\d+)\s+legend\s+"(.*)"/.exec(s))) legends[+m[1]] = m[2];
         else if ((m = /@\s*legend\s+string\s+(\d+)\s+"(.*)"/.exec(s))) legends[+m[1]] = m[2];
         else if ((m = /@\s*TYPE\s+(\w+)/i.exec(s))) type = m[1].toLowerCase();
+        else if ((m = /@\s*([xy])axes\s+scale\s+logarithmic/i.exec(s))) logAxes[m[1].toLowerCase()] = true;
         continue;
       }
       if (s.trim() === '&') { sets.push([]); continue; }
@@ -223,7 +224,19 @@
       sheets.push({ name: perSet ? 'Set ' + (si + 1) : 'Sheet1', columns: finish(cols) });
     });
     if (!sheets.length) throw new Error('No data rows in this .xvg file.');
-    return { sheets, title: clean(title), warnings: [] };
+    // the plot the file describes: every value column against x, with its error column when there is one
+    const series = [];
+    sheets.forEach((sh, si) => sh.columns.forEach((c, k) => {
+      if (k === 0 || c.role === 'yErr' || c.role === 'xErr') return;
+      const se = { sheet: si, x: 0, y: k, name: c.longName, type: type === 'bar' ? 'column' : 'line' };
+      const next = sh.columns[k + 1];
+      if (next && next.role === 'yErr') se.yErr = k + 1;
+      series.push(se);
+    }));
+    const graph = { name: clean(title), title: clean(title), series, legend: { show: series.length > 1 },
+      x: { title: clean(xl || ''), scale: logAxes.x ? 'log10' : 'linear' }, y: { title: series.length === 1 ? '' : clean(yl || ''), scale: logAxes.y ? 'log10' : 'linear' } };
+    if (series.length === 1) graph.y.title = clean(yl || '');
+    return { sheets, title: clean(title), warnings: [], graphs: series.length ? [graph] : [] };
   }
   register({ id: 'xvg', name: 'GROMACS / Grace .xvg', extensions: ['xvg', 'agr'],
     sniff: (head, name) => (/^@\s*(title|xaxis|yaxis|s\d+|TYPE|legend)/m.test(head) ? 0.95 : /\.xvg$/i.test(name) ? 0.6 : 0), parse: input => parseXvg(input.text) });
@@ -315,6 +328,220 @@
     return finish(cols);
   }
 
+  // ---------------------------------------------------------------- charts of spreadsheets → graphs
+  /* Excel (DrawingML, ECMA-376 part 1 §21.2) and OpenDocument (ODF 1.2 §10.x) charts become graph descriptions that
+   * the app turns into graph windows of the imported book: { name, title, type, x, y, y2: axis descriptions,
+   * legend, barMode, series: [{ sheet, x, y, xErr, yErr, name, type, color, axis }] }, with sheets and columns given
+   * by their position in the imported book. A series uses whole columns (BluePlot plots columns). */
+  function xmlDom(xml) {
+    const root = { n: '#', a: {}, k: [], t: '' }, st = [root];
+    xmlWalk(xml, (t, n, a) => {
+      const top = st[st.length - 1];
+      if (t === 'open') { const el = { n: n.replace(/^[\w.-]+:/, ''), q: n, a, k: [], t: '' }; top.k.push(el); st.push(el); }
+      else if (t === 'close') { for (let i = st.length - 1; i > 0; i--) if (st[i].q === n) { st.length = i; break; } }
+      else top.t += a;
+    });
+    return root;
+  }
+  const kid = (e, n) => (e && e.k.find(x => x.n === n)) || null;
+  const kids = (e, n) => (e ? e.k.filter(x => x.n === n) : []);
+  const path = (e, ...ns) => { for (const n of ns) { e = kid(e, n); if (!e) return null; } return e; };
+  const deep = (e, n, out = []) => { if (!e) return out; for (const x of e.k) { if (x.n === n) out.push(x); deep(x, n, out); } return out; };
+  const textOf = e => deep(e, 't').map(x => x.t).join('') || deep(e, 'p').map(x => x.t).join('\n') || (e ? e.t : '');
+  const valOf = (e, n) => { const x = kid(e, n); return x ? x.a.val : undefined; };
+  const partPath = (base, target) => {
+    if (target.startsWith('/')) return target.slice(1);
+    const parts = base.split('/').slice(0, -1);
+    for (const s of target.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+    return parts.join('/');
+  };
+  const relsOf = (z, part) => {
+    const at = part.lastIndexOf('/'), xml = z.text(part.slice(0, at + 1) + '_rels/' + part.slice(at + 1) + '.rels');
+    const out = {};
+    if (xml) xmlWalk(xml, (t, n, a) => { if (t === 'open' && /Relationship$/.test(n)) out[a.Id] = { target: partPath(part, a.Target), type: a.Type || '' }; });
+    return out;
+  };
+  /** 'Sheet 1'!$B$2:$B$20 → { sheet, col, row0, row1 } (Excel); Sheet1.B2:Sheet1.B20 → the same (OpenDocument). */
+  function rangeOf(f, ods) {
+    const s = String(f || '').trim().replace(/^\(|\)$/g, '').split(/[;,]\s*(?=[^']*(?:'[^']*'[^']*)*$)/)[0];
+    const m = ods ? /^\$?(?:'((?:[^']|'')+)'|([^.:]+))?\.\$?([A-Z]+)\$?(\d+)(?::(?:\$?(?:'(?:[^']|'')+'|[^.:]+))?\.?\$?([A-Z]+)\$?(\d+))?$/i.exec(s)
+      : /^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/i.exec(s);
+    if (!m) return null;
+    return { sheet: (m[1] !== undefined ? m[1].replace(/''/g, "'") : m[2]) || null, col: U.letterIndex(m[3].toUpperCase()), col1: m[5] ? U.letterIndex(m[5].toUpperCase()) : U.letterIndex(m[3].toUpperCase()), row0: +m[4] - 1, row1: m[6] ? +m[6] - 1 : +m[4] - 1 };
+  }
+  const hexColor = e => { const c = e && (deep(e, 'srgbClr')[0]); return c && /^[0-9a-f]{6}$/i.test(c.a.val || '') ? '#' + c.a.val.toLowerCase() : null; };
+
+  function xlsxCharts(z, sheetParts, names, warnings, sheetsOut) {
+    const graphs = [];
+    // a series named by a cell of the header row: that column's name
+    const header = (r, fallbackSheet) => { const si = names.indexOf(r && r.sheet !== null ? r.sheet : fallbackSheet), c = si >= 0 && sheetsOut ? sheetsOut[si].columns[r.col] : null; return c && r.row0 === 0 ? c.longName || '' : ''; };
+    const where = (r, fallbackSheet) => {
+      if (!r) return null;
+      const si = names.indexOf(r.sheet !== null ? r.sheet : fallbackSheet);
+      return si < 0 ? null : { sheet: si, col: r.col };
+    };
+    sheetParts.forEach(({ part, name }) => {
+      if (!part) return;
+      for (const rel of Object.values(relsOf(z, part))) {
+        if (!/\/drawing$/.test(rel.type)) continue;
+        const drel = relsOf(z, rel.target), dxml = z.text(rel.target);
+        if (!dxml) continue;
+        // charts in the order of the drawing
+        const ids = deep(xmlDom(dxml), 'chart').map(c => c.a['r:id'] || Object.keys(c.a).filter(k => /:id$/.test(k)).map(k => c.a[k])[0]).filter(Boolean);
+        for (const id of ids) {
+          const cr = drel[id];
+          if (!cr || !/\/chart$/.test(cr.type)) continue;
+          try { const g = xlsxChart(z.text(cr.target), name, where, warnings, header); if (g) graphs.push(g); }
+          catch (e) { warnings.push('A chart on sheet ' + name + ' could not be read (' + e.message + ').'); }
+        }
+      }
+    });
+    return graphs;
+  }
+  const XL_TYPES = { lineChart: 'line', line3DChart: 'line', scatterChart: 'scatter', barChart: 'column', bar3DChart: 'column', areaChart: 'area', area3DChart: 'area', pieChart: 'pie', pie3DChart: 'pie', doughnutChart: 'pie', ofPieChart: 'pie', radarChart: 'radar', bubbleChart: 'bubble' };
+  function xlsxChart(xml, sheetName, where, warnings, header) {
+    if (!xml) return null;
+    const chart = path(xmlDom(xml), 'chartSpace', 'chart');
+    if (!chart) return null;
+    const pa = kid(chart, 'plotArea');
+    if (!pa) return null;
+    const spec = { title: kid(chart, 'title') ? textOf(kid(chart, 'title')).trim() : '', series: [], x: {}, y: {}, y2: {} };
+    // axes by id: position (b/t: x, l/r: y), titles, scaling
+    const axes = {};
+    for (const a of pa.k.filter(e => /^(valAx|catAx|dateAx|serAx)$/.test(e.n))) {
+      const sc = kid(a, 'scaling');
+      axes[valOf(a, 'axId')] = { kind: a.n, pos: valOf(a, 'axPos') || 'b', deleted: valOf(a, 'delete') === '1' || valOf(a, 'delete') === 'true', title: kid(a, 'title') ? textOf(kid(a, 'title')).trim() : '',
+        log: sc && kid(sc, 'logBase') ? +valOf(sc, 'logBase') : 0, reverse: sc && valOf(sc, 'orientation') === 'maxMin', min: sc && kid(sc, 'min') ? +valOf(sc, 'min') : NaN, max: sc && kid(sc, 'max') ? +valOf(sc, 'max') : NaN };
+    }
+    // a chart group names its axes: the first is x (categories, or x values), the second y
+    let firstX = null, firstY = null, secondY = null;
+    for (const grp of pa.k) {
+      const type0 = XL_TYPES[grp.n];
+      if (!type0) { if (/Chart$/.test(grp.n)) warnings.push('A chart of a kind BluePlot does not draw (' + grp.n.replace(/Chart$/, '') + ') on sheet ' + sheetName + ' was left out.'); continue; }
+      const grouping = valOf(grp, 'grouping') || '', dir = valOf(grp, 'barDir'), style = valOf(grp, 'scatterStyle') || '';
+      const axIds = kids(grp, 'axId').map(e => e.a.val), gx = axes[axIds[0]], yAx = axes[axIds[1]];
+      const right = !!(yAx && firstY && firstY !== yAx);
+      if (!firstY) { firstY = yAx || null; firstX = gx || null; if (dir === 'bar') { firstX = yAx || null; firstY = gx || null; } }   // horizontal bars: the categories go up the side
+      else if (right && !secondY) secondY = yAx;
+      if (/stacked/i.test(grouping)) spec.barMode = 'stack';
+      for (const s of kids(grp, 'ser')) {
+        let type = type0 === 'column' && dir === 'bar' ? 'bar' : type0;
+        const xr = kid(s, 'xVal') || kid(s, 'cat'), yr = kid(s, 'yVal') || kid(s, 'val');
+        const yf = yr && deep(yr, 'f')[0], xf = xr && deep(xr, 'f')[0];
+        const y = where(rangeOf(yf && yf.t), sheetName);
+        if (!y) { warnings.push('A chart series on sheet ' + sheetName + ' does not take its values from a sheet of the workbook, so it was left out.'); continue; }
+        const x = where(rangeOf(xf && xf.t), sheetName);
+        const nameEl = kid(s, 'tx'), nf = nameEl && deep(nameEl, 'f')[0];
+        const nm = nameEl ? (deep(nameEl, 'v').map(v => v.t).join('') || nameEl.t || '').trim() || (nf ? header(rangeOf(nf.t), sheetName) : '') : '';
+        const sp = kid(s, 'spPr'), ln = sp && kid(sp, 'ln'), fill = sp && kid(sp, 'solidFill');
+        const noLine = ln && kid(ln, 'noFill'), marker = kid(s, 'marker'), sym = marker ? valOf(marker, 'symbol') : undefined;
+        if (type === 'line' && sym && sym !== 'none') type = 'linesymbol';
+        if (type === 'line' && valOf(grp, 'marker') === '1' && sym !== 'none') type = 'linesymbol';
+        if (type === 'scatter') type = noLine || style === 'marker' ? 'scatter' : /smooth/i.test(style) ? 'spline' : sym === 'none' || style === 'line' ? 'line' : 'linesymbol';
+        if ((type === 'line' || type === 'linesymbol') && valOf(s, 'smooth') === '1') type = 'spline';
+        const se = { sheet: y.sheet, y: y.col, type, name: nm };
+        if (x && x.sheet === y.sheet) se.x = x.col;
+        const color = type === 'column' || type === 'bar' || type === 'area' || type === 'pie' ? hexColor(fill) || hexColor(ln) : hexColor(ln) || hexColor(fill);
+        if (color) se.color = color;
+        if (right) se.axis = 'y2';
+        for (const eb of kids(s, 'errBars')) {
+          if (valOf(eb, 'errValType') !== 'cust') continue;
+          const plus = kid(eb, 'plus'), f = plus && deep(plus, 'f')[0], e = where(rangeOf(f && f.t), sheetName);
+          if (e && e.sheet === y.sheet) se[valOf(eb, 'errDir') === 'x' ? 'xErr' : 'yErr'] = e.col;
+        }
+        spec.series.push(se);
+      }
+    }
+    if (!spec.series.length) return null;
+    // the axes: of the first chart group, and the second group's y axis on the right
+    const desc = a => (a ? { title: a.title, scale: a.log === 10 ? 'log10' : a.log === 2 ? 'log2' : a.log ? 'ln' : 'linear', reverse: a.reverse, min: a.min, max: a.max, show: !a.deleted } : {});
+    spec.x = desc(firstX); spec.y = desc(firstY); spec.y2 = secondY && spec.series.some(s => s.axis === 'y2') ? desc(secondY) : {};
+    const lg = kid(chart, 'legend');
+    spec.legend = lg ? { show: true, pos: { r: 'right', t: 'top', b: 'bottom', l: 'tl', tr: 'tr' }[valOf(lg, 'legendPos')] || 'auto' } : { show: false };
+    spec.name = spec.title;
+    return spec;
+  }
+
+  function odsCharts(z, contentXml, names, warnings) {
+    const graphs = [], dom = xmlDom(contentXml);
+    for (const tb of deep(dom, 'table')) {
+      const sheetName = tb.a['table:name'] || '';
+      for (const obj of deep(tb, 'object')) {
+        const href = String(obj.a['xlink:href'] || '').replace(/^\.\//, '');
+        const xml = href && z.text(href + '/content.xml');
+        if (!xml) continue;
+        try { const g = odsChart(xml, sheetName, names, warnings); if (g) graphs.push(g); }
+        catch (e) { warnings.push('A chart on sheet ' + sheetName + ' could not be read (' + e.message + ').'); }
+      }
+    }
+    return graphs;
+  }
+  const ODS_TYPES = { line: 'line', scatter: 'scatter', bar: 'column', area: 'area', circle: 'pie', ring: 'pie', radar: 'radar', 'filled-radar': 'radar', bubble: 'bubble' };
+  function odsChart(xml, sheetName, names, warnings) {
+    const dom = xmlDom(xml), ch = deep(dom, 'chart').find(e => e.q === 'chart:chart');
+    if (!ch) return null;
+    const styles = {};
+    for (const s of deep(dom, 'style')) {
+      const cp = kid(s, 'chart-properties'), gp = kid(s, 'graphic-properties');
+      styles[s.a['style:name']] = Object.assign({}, cp ? cp.a : {}, gp ? gp.a : {});
+    }
+    const sty = e => styles[e && e.a['chart:style-name']] || {};
+    const cls = String(ch.a['chart:class'] || '').replace(/^chart:/, '');
+    const pa = kid(ch, 'plot-area');
+    if (!pa) return null;
+    const pst = sty(pa), titleEl = kid(ch, 'title');
+    const spec = { title: titleEl ? textOf(titleEl).trim() : '', series: [], x: {}, y: {}, y2: {} };
+    if (pst['chart:stacked'] === 'true' || pst['chart:percentage'] === 'true') spec.barMode = 'stack';
+    const where = f => { const r = rangeOf(f, true); if (!r) return null; const si = names.indexOf(r.sheet || sheetName); return si < 0 ? null : { sheet: si, col: r.col }; };
+    let categories = null;
+    for (const a of kids(pa, 'axis')) {
+      const dim = a.a['chart:dimension'], d = { title: kid(a, 'title') ? textOf(kid(a, 'title')).trim() : '' }, as = sty(a);
+      if (as['chart:logarithmic'] === 'true') d.scale = 'log10';
+      if (as['chart:reverse-direction'] === 'true') d.reverse = true;
+      if (as['chart:minimum'] !== undefined && as['chart:maximum'] !== undefined) { d.min = +as['chart:minimum']; d.max = +as['chart:maximum']; }
+      const cat = kid(a, 'categories');
+      if (dim === 'x') { spec.x = d; if (cat) categories = where(cat.a['table:cell-range-address']); }
+      else if (dim === 'y') { if (/secondary/.test(a.a['chart:name'] || '')) spec.y2 = d; else spec.y = d; }
+    }
+    if (pst['chart:vertical'] === 'true' && cls === 'bar') { const t = spec.x; spec.x = spec.y; spec.y = t; }
+    let domain = null;
+    for (const s of kids(pa, 'series')) {
+      const own = String(s.a['chart:class'] || '').replace(/^chart:/, '') || cls;
+      let type = ODS_TYPES[own];
+      if (!type) { warnings.push('A chart of a kind BluePlot does not draw (' + own + ') on sheet ' + sheetName + ' was left out.'); continue; }
+      const y = where(s.a['chart:values-cell-range-address']);
+      if (!y) continue;
+      const dm = kid(s, 'domain');
+      const x = dm ? where(dm.a['table:cell-range-address']) : domain || categories;
+      if (dm && !domain) domain = x;
+      const st = Object.assign({}, pst, sty(s));
+      if (type === 'column' && pst['chart:vertical'] === 'true') type = 'bar';
+      const sym = st['chart:symbol-type'];
+      if (type === 'line' && sym && sym !== 'none') type = 'linesymbol';
+      if (type === 'scatter') type = st['chart:lines'] === 'false' || cls === 'scatter' && st['draw:stroke'] === 'none' ? 'scatter' : sym === 'none' ? 'line' : 'linesymbol';
+      if ((type === 'line' || type === 'linesymbol') && st['chart:interpolation'] && st['chart:interpolation'] !== 'none') type = 'spline';
+      let name = '';
+      const lab = s.a['chart:label-cell-address'];
+      if (lab) name = { cell: where(lab) };
+      const se = { sheet: y.sheet, y: y.col, type, name: typeof name === 'string' ? name : '', nameCell: lab ? rangeOf(lab, true) : null };
+      if (x && x.sheet === y.sheet) se.x = x.col;
+      const color = type === 'column' || type === 'bar' || type === 'area' || type === 'pie' ? st['draw:fill-color'] || st['svg:stroke-color'] : st['svg:stroke-color'] || st['draw:fill-color'];
+      if (/^#[0-9a-f]{6}$/i.test(color || '')) se.color = color.toLowerCase();
+      if (/secondary/.test(s.a['chart:attached-axis'] || '')) se.axis = 'y2';
+      // error bars from cells
+      for (const ei of kids(s, 'error-indicator')) {
+        const es = sty(ei), e = es['chart:error-category'] === 'cell-range' ? where(es['chart:error-upper-range'] || es['chart:error-lower-range']) : null;
+        if (e && e.sheet === y.sheet) se[ei.a['chart:dimension'] === 'x' ? 'xErr' : 'yErr'] = e.col;
+      }
+      spec.series.push(se);
+    }
+    if (!spec.series.length) return null;
+    const lg = kid(ch, 'legend');
+    spec.legend = lg ? { show: true, pos: { end: 'right', top: 'top', bottom: 'bottom', start: 'tl' }[lg.a['chart:legend-position']] || 'auto' } : { show: false };
+    spec.name = spec.title;
+    return spec;
+  }
+
   // ---------------------------------------------------------------- Excel .xlsx
   const cellRef = r => { const m = /^([A-Z]+)(\d+)$/.exec(String(r || '').toUpperCase()); return m && m[1].length <= 3 ? [U.letterIndex(m[1]), +m[2] - 1] : null; };
   function parseXlsx(bytes) {
@@ -343,9 +570,10 @@
       });
       xfs.forEach((id, k) => { const code = custom[id]; if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (code && /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) && !/^[#0.,%E+-]+$/i.test(code))) dateStyles.add(k); });
     }
-    const out = [], warnings = [];
+    const out = [], warnings = [], parts = [];
     for (const sh of sheets) {
       const path = sh.target ? (sh.target.startsWith('/') ? sh.target.slice(1) : 'xl/' + sh.target.replace(/^\.\//, '')) : null;
+      parts.push({ part: path, name: sh.name });
       const xml = path ? z.text(path) : null;
       if (!xml) { warnings.push('Sheet ' + (sh.name || '?') + ' could not be read: its part of the file is missing.'); continue; }
       const grid = [], dateCols = new Set();
@@ -383,7 +611,9 @@
       out.push({ name: sh.name || 'Sheet' + (out.length + 1), columns: cols });
     }
     if (!out.length) throw new Error('The workbook has no sheet with data.' + (warnings.length ? ' ' + warnings.join(' ') : ''));
-    return { sheets: out, warnings };
+    let graphs = [];
+    try { graphs = xlsxCharts(z, parts, out.map(s => s.name), warnings, out); } catch (e) { warnings.push('The charts of this workbook could not be read (' + e.message + ').'); }
+    return { sheets: out, warnings, graphs };
   }
   register({ id: 'xlsx', name: 'Excel workbook (.xlsx)', extensions: ['xlsx', 'xlsm'], binary: true,
     sniff: (head, name, bytes) => (bytes && BP.zip.isZip(bytes) && /\.xls[xm]$/i.test(name) ? 0.95 : bytes && BP.zip.isZip(bytes) && /xl\/workbook/.test(head) ? 0.9 : 0), parse: input => parseXlsx(input.bytes) });
@@ -426,7 +656,18 @@
       return { name: s.name, columns: cols };
     }).filter(s => s.columns.length);
     if (!sheets.length) throw new Error('The spreadsheet has no sheet with data.');
-    return { sheets, warnings: [] };
+    const warnings = [];
+    let graphs = [];
+    try {
+      graphs = odsCharts(z, xml, sheets.map(s => s.name), warnings);
+      // series names from their label cells
+      for (const g of graphs) for (const se of g.series) {
+        const r = se.nameCell, sh = r && sheets.find(x => x.name === (r.sheet || sheets[se.sheet].name));
+        if (r && sh) { const c = sh.columns[r.col]; if (c && r.row0 === 0) se.name = c.longName || se.name; }
+        delete se.nameCell;
+      }
+    } catch (e) { warnings.push('The charts of this spreadsheet could not be read (' + e.message + ').'); }
+    return { sheets, warnings, graphs };
   }
   register({ id: 'ods', name: 'OpenDocument spreadsheet (.ods)', extensions: ['ods'], binary: true,
     sniff: (head, name, bytes) => (bytes && BP.zip.isZip(bytes) && (/\.ods$/i.test(name) || /oasis\.opendocument\.spreadsheet/.test(head)) ? 0.95 : 0), parse: input => parseOds(input.bytes) });

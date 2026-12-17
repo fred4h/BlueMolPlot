@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE qti>
+<qti app="QtiPlot" version="1.2.7" dpi="96" windows="5">
+	<window type="1" name="data" x="0" y="0" w="500" h="400" label="from a run" title="2">
+		<tab rows="5" cols="4" labels="0">
+			<col name="Time" type="6" num="0" prec="13" plot="1" data="0;1;2;3;4"/>
+			<col name="RMSD" type="6" num="0" prec="13" plot="2" data=";1.5;2.5;2;3"/>
+			<col name="err" type="6" num="0" prec="13" plot="5" data="0.1;0.1;0.2;0.2;0.3"/>
+			<col name="note" type="1" plot="0" data="a;b;c;d;e"/>
+		</tab>
+	</window>
+	<window type="1" name="Smoothed1" x="0" y="0" w="200" h="200" state="-1" title="2">
+		<tab rows="3" cols="2" labels="0">
+			<col name="1" type="6" plot="1" data="0;1;2"/>
+			<col name="2" type="6" plot="2" data="1;2;3"/>
+		</tab>
+	</window>
+	<window type="6" name="data-ColStats" x="10" y="10" w="400" h="120" title="2">
+		<tab rows="1" cols="5" labels="0" base="data" stat="1" targets="1">
+			<col name="Col" type="1" plot="1" stat="2"/>
+			<col name="Mean" type="6" plot="2" stat="5"/>
+			<col name="StandardDev" type="6" plot="2" stat="6"/>
+			<col name="Median" type="6" plot="2" stat="15"/>
+			<col name="N" type="6" plot="2" stat="14"/>
+		</tab>
+	</window>
+	<window type="3" name="rmsd_plot" x="500" y="0" w="700" h="500" active="1" dpi="96">
+		<layout cw="700" ch="350" rows="1" cols="1"/>
+		<tab x="0" y="0" w="700" h="350" autoscale="0">
+			<title text="My &lt;i&gt;title&lt;/i&gt;" on="1"/>
+			<canvas x="50" y="40" w="600" h="260"/>
+			<curve type="0" table="data" x="Time" y="RMSD" line="1" lc="#ff0000" lw="1.5" ls="0"/>
+			<curve type="0" table="Smoothed1" x="1" y="2" line="1" lc="#0000ff,51" lw="1" ls="1" on="0"/>
+			<axis id="0" on="1" type="0"><div from="0" to="4" step="1" maj="5" min="4" type="0"/><title text="RMSD / Å" on="1"/></axis>
+			<axis id="1" on="0" type="0"><div from="0" to="1000" step="0" type="0"/><title text="%(?Y)" on="1"/></axis>
+			<axis id="2" on="1" type="0"><div from="0" to="4" step="0.5" maj="9" min="4" type="0"/><title text="%(?X)" on="1"/></axis>
+			<axis id="3" on="0" type="0"><div from="0" to="1000" step="0" type="0"/><title text="%(?X)" on="1"/></axis>
+			<grid xAxis="2" yAxis="0"><majy lc="#a0a0a4" lw="0.5" ls="0"/></grid>
+			<item type="2" name="Legend1" x="0.4" y="3.8" frame="1" on="1" auto="1" text="\l(1)%(1)&#10;\l(2) Smoothed"/>
+		</tab>
+	</window>
+</qti>

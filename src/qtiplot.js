@@ -4,15 +4,19 @@
  * graphs (curves from the tables, with their type, colours, lines and symbols; error bars; function curves; colour
  * maps and contours of matrices; axis titles, ranges and log scales; grids; legends, texts and arrows).
  *
- * The .qti layout is the one written by QtiPlot 0.8 to 0.9.8 (the versions whose sources were published); files of
- * later versions open as far as they keep that layout. It is read from what the file holds, line by line, after the
- * structure QtiPlot's own sources write (no code was taken from them). */
+ * Two layouts: the text layout written by QtiPlot 0.8 to 0.9.8 (the versions whose sources were published) and kept
+ * by later versions for a while, read line by line after the structure QtiPlot's own sources write (no code was taken
+ * from them); and the XML layout of QtiPlot 1.x (<qti app="QtiPlot" version="1.2.7">: <window type="1"> tables with
+ * their values in each <col data="…">, type 6 column statistics, type 3 graphs with a <tab> per layer holding
+ * <curve>, <axis>, <grid> and legend <item>s), read from sample files, as no description of it is published. */
 (function (BP) {
   'use strict';
   const D = BP.data, G = BP.graph, U = BP.util;
 
   /** Is this text a QtiPlot project? (its first line: "QtiPlot 0.9.8 project file") */
-  const isQti = text => /^QtiPlot\s+\d+(\.\d+)*\s+project file/i.test(String(text).slice(0, 80));
+  const isQti = text => /^QtiPlot\s+\d+(\.\d+)*\s+project file/i.test(String(text).slice(0, 80)) || isQtiXml(text);
+  /** The XML layout of QtiPlot 1.x: <?xml …?> <!DOCTYPE qti> <qti app="QtiPlot" …> */
+  const isQtiXml = text => /^\uFEFF?\s*(<\?xml[^>]*\?>\s*)?(<!DOCTYPE\s+qti\s*>\s*)?<qti[\s>]/i.test(String(text).slice(0, 600));
   /** QtiPlot's own version number: 0.9.8 → 98, 0.8.9 → 89, 1.2.8 → 128. */
   function versionOf(line) {
     const m = /^QtiPlot\s+(\d+)\.(\d+)(?:\.(\d+))?/i.exec(line || '');
@@ -101,6 +105,7 @@
   // ---------------------------------------------------------------- the file
   /** Read a .qti text into a BluePlot project. name: the file's name (for the project's name). */
   function parse(text, name) {
+    if (isQtiXml(text)) return parseXml(String(text), name);
     const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
     if (!isQti(lines[0])) throw new Error('This is not a QtiPlot project file.');
     const ver = versionOf(lines[0]);
@@ -151,7 +156,7 @@
     for (const w of p.windows) if (w.geom && w.geom.state === 'max' && w.id !== p.active) w.geom.state = 'normal';
     return p;
   }
-  const skip = (ctx, what) => { ctx.skipped[what] = (ctx.skipped[what] || 0) + 1; };
+  const skip = (ctx, what, n) => { ctx.skipped[what] = (ctx.skipped[what] || 0) + (n || 1); };
   const uniqueName = (p, n, prefix) => { n = String(n || '').trim() || D.nextName(p, prefix); return p.windows.some(w => w.name === n) ? D.nextName(p, n.replace(/\d+$/, '') || prefix) : n; };
 
   // ---------------------------------------------------------------- tables
@@ -387,6 +392,7 @@
     const scales = {};
     let legendText = null;
     const pending = [];   // error bars refer to curves by position
+    Ly.axes.x.grid = false; Ly.axes.y.grid = false;   // QtiPlot draws no grid unless its "grid" line asks for one
     for (let j = 0; j < b.length; j++) {
       const s = b[j], f = s.split('\t');
       const key = f[0];
@@ -616,5 +622,371 @@
     place(g, geo);
   }
 
-  BP.qtiplot = { isQti, versionOf, parse, richText };
+  // ---------------------------------------------------------------- QtiPlot 1.x: the XML layout
+  const XENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+  const unent = s => (s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-f]+|#\d+|lt|gt|amp|quot|apos);/gi, (m, e) => {
+    if (e[0] !== '#') return XENT[e.toLowerCase()];
+    const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1);
+    return c > 0 && c <= 0x10FFFF ? String.fromCodePoint(c) : '�';
+  }));
+  /** A small XML reader: elements { name, a: attributes, kids, text }. */
+  function xmlTree(text) {
+    const root = { name: '#root', a: {}, kids: [], text: '' }, stack = [root];
+    const re = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>|<\/([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)|(<)/g;
+    const attr = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const top = stack[stack.length - 1];
+      if (m[1] !== undefined) top.text += m[1];
+      else if (m[2]) {
+        // an end tag closes the innermost element of its name (a stray one is ignored)
+        for (let k = stack.length - 1; k > 0; k--) if (stack[k].name === m[2]) { stack.length = k; break; }
+      } else if (m[3]) {
+        const el = { name: m[3], a: {}, kids: [], text: '' };
+        let q;
+        attr.lastIndex = 0;
+        while ((q = attr.exec(m[4] || ''))) el.a[q[1]] = unent(q[2] !== undefined ? q[2] : q[3]);
+        top.kids.push(el);
+        if (!m[5]) stack.push(el);
+      } else if (m[6] !== undefined) { if (stack.length > 1) top.text += unent(m[6]); }
+    }
+    if (stack.length > 2) root.unclosed = stack[1] && stack[stack.length - 1].name;
+    return root;
+  }
+  const kid = (el, name) => el.kids.find(e => e.name === name) || null;
+  const kidsOf = (el, name) => el.kids.filter(e => e.name === name);
+  /** "#rrggbb" or "#rrggbb,alpha" (0-255) → "#rrggbb" or "#rrggbbaa". */
+  function xcolor(s) {
+    const m = /^\s*(#[0-9a-f]{6})\s*(?:,\s*(\d+))?\s*$/i.exec(String(s || ''));
+    if (!m) return color(s);
+    const a = m[2] === undefined ? 255 : Math.max(0, Math.min(255, +m[2]));
+    return m[1].toLowerCase() + (a < 255 ? a.toString(16).padStart(2, '0') : '');
+  }
+  /** QtiPlot 1.x window states: -1 hidden, 0 normal, 1 minimized, 2 maximized. */
+  function xmlGeo(a) {
+    const st = +(a.state || 0), g = { open: st !== -1, state: st === 1 ? 'min' : st === 2 ? 'max' : 'normal', active: a.active === '1' };
+    if (isFinite(+a.x) && +a.w > 0 && +a.h > 0) Object.assign(g, { x: Math.max(0, +a.x), y: Math.max(0, +a.y), w: +a.w, h: +a.h });
+    return g;
+  }
+  /** Column roles of QtiPlot 1.x ("plot"): 0 none, 1 X, 2 Y, 3 Z, 4 x error, 5 y error, 6 label. */
+  const XROLE = { 0: 'none', 1: 'X', 2: 'Y', 3: 'Z', 4: 'xErr', 5: 'yErr', 6: 'label' };
+
+  function parseXml(text, name) {
+    const doc = xmlTree(text), q = doc.kids.find(e => e.name === 'qti');
+    if (!q || (q.a.app && !/qtiplot/i.test(q.a.app))) throw new Error('This is not a QtiPlot project file.');
+    const p = D.newProject((name || 'QtiPlot project').replace(/\.qti(\.gz)?$/i, '') || 'QtiPlot project');
+    const ctx = { p, ver: versionOf('QtiPlot ' + (q.a.version || '1.0')), tables: new Map(), matrices: new Map(), warnings: [], skipped: {}, active: null, log: [], xml: true };
+    const later = [];   // statistics and graphs need every table first
+    const other = {};
+    const walk = (els, folder) => {
+      for (const el of els) {
+        if (el.name === 'folder') { const fo = D.newFolder(p, el.a.name || 'Folder', folder); walk(el.kids, fo.id); continue; }
+        if (el.name === 'log' || el.name === 'results') { const t = (el.text || '').trim(); if (t) ctx.log.push(t); continue; }
+        if (el.name !== 'window') { if (el.name !== 'script' && el.name !== 'scripts') other['<' + el.name + '> parts'] = (other['<' + el.name + '> parts'] || 0) + 1; continue; }
+        const type = +el.a.type, tab = kid(el, 'tab');
+        try {
+          if (tab && tab.a.stat === '1' && tab.a.base) later.push(() => xmlStatistics(ctx, el, folder));
+          else if (type === 3 || kid(el, 'layout') || (tab && kid(tab, 'canvas'))) later.push(() => xmlGraph(ctx, el, folder));
+          else if (tab && kidsOf(tab, 'col').length) xmlTable(ctx, el, folder);
+          else if (kid(el, 'matrix') || (tab && tab.a.data !== undefined)) xmlMatrix(ctx, el, folder);
+          else if (kid(el, 'text') || kid(el, 'content') || (el.text || '').trim()) xmlNote(ctx, el, folder);
+          else other['windows of a kind BluePlot does not read yet (QtiPlot window type ' + el.a.type + ')'] = (other['windows of a kind BluePlot does not read yet (QtiPlot window type ' + el.a.type + ')'] || 0) + 1;
+        } catch (e) { ctx.warnings.push('The window ' + (el.a.name || '') + ' could not be read (' + e.message + ').'); }
+      }
+    };
+    walk(q.kids, 'root');
+    for (const f of later) { try { f(); } catch (e) { ctx.warnings.push('A window could not be read (' + e.message + ').'); } }
+    if (doc.unclosed) ctx.warnings.push('The file ends inside a <' + doc.unclosed + '> part: the file may be cut short.');
+    const log = ctx.log.join('\n\n');
+    if (log) p.log = [{ id: U.uid('r'), title: 'QtiPlot results log', time: new Date().toISOString(), blocks: [{ t: 'text', text: log }] }];
+    for (const [what, n] of Object.entries(Object.assign(other, ctx.skipped))) ctx.warnings.push('Not imported: ' + n + ' ' + what + '.');
+    p.active = ctx.active || (p.windows.find(w => w.geom && w.geom.open) || p.windows[0] || {}).id || null;
+    p.importInfo = { from: 'QtiPlot', version: 'QtiPlot ' + (q.a.version || '1.x'), warnings: ctx.warnings };
+    for (const w of p.windows) if (w.geom && w.geom.state === 'max' && w.id !== p.active) w.geom.state = 'normal';
+    return p;
+  }
+
+  /** A table: <tab rows cols> with a <col name type plot data="v1;v2;…"> per column (an empty value is an empty cell). */
+  function xmlTable(ctx, el, folder) {
+    const { p } = ctx, a = el.a, tab = kid(el, 'tab'), tname = a.name || 'Table';
+    const rows = Math.max(0, Math.min(1e7, parseInt(tab.a.rows, 10) || 0));
+    const sheet = D.newSheet(tname, 0), byLabel = new Map(), labels = [];
+    kidsOf(tab, 'col').forEach((c, j) => {
+      const label = c.a.name !== undefined && c.a.name !== '' ? c.a.name : String(j + 1);
+      let raw = c.a.data !== undefined ? c.a.data.split(';') : [];
+      if (raw.length > rows && rows > 0 && raw.slice(rows).every(v => v === '')) raw = raw.slice(0, rows);
+      const t = +c.a.type;
+      let type = 'num', data;
+      // 1 text; 2 dates; 3 times, 4 months, 5 days (kept as text); anything else numbers, unless the cells say otherwise
+      if (t === 1) { type = 'text'; data = raw; }
+      else if (t >= 2 && t <= 5) {
+        const dates = raw.map(v => (v === '' ? NaN : qtDate(v, t === 2 ? c.a.format || '' : '')));
+        const ok = raw.filter(v => v !== '').length;
+        if (t === 2 && ok && dates.filter(isFinite).length === ok) { type = 'date'; data = dates; } else { type = 'text'; data = raw; }
+      } else {
+        data = raw.map(v => num(v));
+        const bad = raw.findIndex((v, r) => v !== '' && !isFinite(data[r]) && !/^[-+]?inf|^nan$/i.test(v.trim()));
+        if (bad >= 0) { type = 'text'; data = raw; }
+      }
+      let end = data.length;
+      while (end > 0 && (type === 'text' ? data[end - 1] === '' : !isFinite(data[end - 1]))) end--;
+      data.length = end;
+      const col = D.addColumn(sheet, { longName: /^\d+$/.test(label) ? '' : label, comments: c.a.comment || '', role: XROLE[c.a.plot] || 'Y', type, data });
+      if (+c.a.prec >= 0 && +c.a.prec <= 15 && type === 'num' && c.a.num === '1') col.digits = +c.a.prec;
+      if (!byLabel.has(label)) byLabel.set(label, col);
+      else ctx.warnings.push('Table ' + tname + ' has two columns called ' + label + '; curves use the first.');
+      labels.push(label);
+    });
+    const book = D.newBook(p, { name: uniqueName(p, tname, 'Book'), title: a.label || '', sheets: [sheet], folder });
+    book.comments = (a.comment ? a.comment + '\n' : '') + 'From the QtiPlot table ' + tname;
+    const geo = xmlGeo(a);
+    place(book, geo);
+    if (geo.active) ctx.active = book.id;
+    ctx.tables.set(tname, { book, sheet, byLabel, labels });
+    return book;
+  }
+
+  /** Column statistics (QtiPlot computes them when they are shown; the file keeps only which): computed here. */
+  const STAT = { 2: 'Col', 3: 'Rows', 5: 'Mean', 6: 'StandardDev', 7: 'StandardError', 8: 'Variance', 9: 'Sum', 10: 'iMax', 11: 'Max', 12: 'iMin', 13: 'Min', 14: 'N', 15: 'Median', 16: 'Q1', 17: 'Q3', 18: 'IQR', 19: 'Skewness', 20: 'Kurtosis', 22: 'MeanPlus95CI', 23: 'MeanMinus95CI' };
+  function columnStats(vals, rowNums) {
+    const v = [], at = [];
+    vals.forEach((x, k) => { if (typeof x === 'number' && isFinite(x)) { v.push(x); at.push(rowNums[k]); } });
+    const n = v.length, out = { N: n };
+    if (!n) return out;
+    let sum = 0, mi = 0, ma = 0;
+    v.forEach((x, k) => { sum += x; if (x < v[mi]) mi = k; if (x > v[ma]) ma = k; });
+    const mean = sum / n;
+    let s2 = 0, s3 = 0, s4 = 0;
+    for (const x of v) { const d = x - mean; s2 += d * d; }
+    const variance = n > 1 ? s2 / (n - 1) : NaN, sd = Math.sqrt(variance);
+    for (const x of v) { const z = (x - mean) / sd; s3 += z * z * z; s4 += z * z * z * z; }
+    const sorted = v.slice().sort((x, y) => x - y), qt = f => { const h = (n - 1) * f, lo = Math.floor(h); return lo + 1 < n ? sorted[lo] + (h - lo) * (sorted[lo + 1] - sorted[lo]) : sorted[lo]; };
+    const se = sd / Math.sqrt(n), S = BP.stats, t = n > 1 && S && S.qt ? S.qt(0.975, n - 1) : NaN;
+    Object.assign(out, { Mean: mean, StandardDev: sd, StandardError: se, Variance: variance, Sum: sum, iMax: at[ma], Max: v[ma], iMin: at[mi], Min: v[mi], Median: qt(0.5), Q1: qt(0.25), Q3: qt(0.75), Skewness: n > 1 ? s3 / n : NaN, Kurtosis: n > 1 ? s4 / n - 3 : NaN, MeanPlus95CI: mean + t * se, MeanMinus95CI: mean - t * se });
+    out.IQR = out.Q3 - out.Q1;
+    return out;
+  }
+  function xmlStatistics(ctx, el, folder) {
+    const { p } = ctx, a = el.a, tab = kid(el, 'tab'), base = ctx.tables.get(tab.a.base);
+    if (!base) { skip(ctx, 'column statistics of tables that are not in the project'); return; }
+    const targets = String(tab.a.targets || '').split(',').map(x => parseInt(x, 10)).filter(x => x >= 0 && x < base.sheet.columns.length);
+    const from = Math.max(0, parseInt(tab.a.from, 10) || 0), toAttr = parseInt(tab.a.to, 10);
+    const rowsOf = c => { const to = toAttr >= 0 ? Math.min(toAttr, c.data.length - 1) : c.data.length - 1; const r = []; for (let i = from; i <= to; i++) r.push(i); return r; };
+    const stats = targets.map(j => { const c = base.sheet.columns[j], rs = rowsOf(c); return { c, rs, st: columnStats(rs.map(i => c.data[i]), rs.map(i => i + 1)) }; });
+    const sheet = D.newSheet(a.name || 'Statistics', 0);
+    for (const c of kidsOf(tab, 'col')) {
+      const key = STAT[c.a.stat] || c.a.name, nameOf = x => tab.a.base + '_' + (base.labels[base.sheet.columns.indexOf(x.c)] || x.c.name);
+      let type = 'num', data;
+      if (key === 'Col') { type = 'text'; data = stats.map(nameOf); }
+      else if (key === 'Rows') { type = 'text'; data = stats.map(x => x.rs.length ? '[' + (x.rs[0] + 1) + ':' + (x.rs[x.rs.length - 1] + 1) + ']' : ''); }
+      else data = stats.map(x => (x.st[key] !== undefined ? x.st[key] : NaN));
+      D.addColumn(sheet, { longName: c.a.name || key, comments: c.a.comment || '', role: XROLE[c.a.plot] || 'Y', type, data });
+    }
+    const book = D.newBook(p, { name: uniqueName(p, a.name, 'Book'), title: a.label || '', sheets: [sheet], folder });
+    book.comments = 'Column statistics of the QtiPlot table ' + tab.a.base + ', computed again by BluePlot when the project was opened.';
+    const geo = xmlGeo(a);
+    place(book, geo);
+    if (geo.active) ctx.active = book.id;
+  }
+
+  /** A matrix: <matrix rows cols data="…"> or a <tab rows cols data="…"> (values by rows), with x/y ranges when given. */
+  function xmlMatrix(ctx, el, folder) {
+    const { p } = ctx, a = el.a, m0 = kid(el, 'matrix') || kid(el, 'tab'), mname = a.name || 'Matrix';
+    const rows = Math.max(1, parseInt(m0.a.rows, 10) || 1), cols = Math.max(1, parseInt(m0.a.cols || m0.a.columns, 10) || 1);
+    if (rows * cols > 2e7) { ctx.warnings.push('Matrix ' + mname + ' was left out: its size (' + rows + ' × ' + cols + ') is too large.'); return null; }
+    const raw = String(m0.a.data || m0.text || '').split(/[;\s]+/), z = new Array(rows * cols).fill(NaN);
+    for (let k = 0; k < z.length && k < raw.length; k++) z[k] = num(raw[k]);
+    const r = ['x0', 'x1', 'y0', 'y1'].map(k => +(m0.a[k] !== undefined ? m0.a[k] : a[k]));
+    const ok = r.every(isFinite) && r[1] !== r[0] && r[3] !== r[2];
+    const m = D.newMatrix(p, { name: uniqueName(p, mname, 'MBook'), title: a.label || '', nx: cols, ny: rows, x0: ok ? r[0] : 1, x1: ok ? r[1] : cols, y0: ok ? r[2] : 1, y1: ok ? r[3] : rows, z, folder });
+    if (m0.a.formula) m.comments = 'QtiPlot formula: ' + m0.a.formula;
+    const geo = xmlGeo(a);
+    place(m, geo);
+    if (geo.active) ctx.active = m.id;
+    ctx.matrices.set(mname, m);
+    ctx.warnings.push('Matrix ' + mname + ' was read from a layout BluePlot has not seen in a sample file yet: check its values.');
+    return m;
+  }
+  function xmlNote(ctx, el, folder) {
+    const { p } = ctx, a = el.a, t = kid(el, 'text') || kid(el, 'content');
+    const n = D.newNote(p, { name: uniqueName(p, a.name, 'Notes'), title: a.label || '', text: ((t ? t.text : el.text) || '').trim(), folder });
+    const geo = xmlGeo(a);
+    place(n, geo);
+    if (geo.active) ctx.active = n.id;
+  }
+
+  /** A graph: <layout> (the canvas and the grid of layers), then a <tab> per layer. */
+  function xmlGraph(ctx, el, folder) {
+    const { p } = ctx, a = el.a;
+    const g = G.newGraph(p, { name: uniqueName(p, a.name, 'Graph'), folder });
+    if (a.label) g.label = a.label;
+    g.layers = [];
+    const lay = kid(el, 'layout'), tabs = kidsOf(el, 'tab');
+    const W = lay ? +lay.a.cw : NaN, H = lay ? +lay.a.ch : NaN;
+    if (W > 1 && H > 1) { g.page.width = 160; g.page.height = Math.round(Math.max(60, Math.min(260, 160 * H / W))); }
+    tabs.forEach(t => {
+      const Ly = xmlLayer(ctx, t);
+      const pg = kid(t, 'page');
+      if (tabs.length > 1) {
+        const b = pg ? ['x', 'y', 'w', 'h'].map(k => +pg.a[k]) : [+t.a.x / W, +t.a.y / H, +t.a.w / W, +t.a.h / H];
+        if (b.every(isFinite) && b[2] > 0 && b[3] > 0) Ly.box = { x: Math.max(0, b[0]), y: Math.max(0, b[1]), w: Math.min(1, b[2]), h: Math.min(1, b[3]) };
+      }
+      g.layers.push(Ly);
+    });
+    if (!g.layers.length) g.layers.push(G.newLayer('xy'));
+    if (g.layers.some(Ly => Ly.plots.some(x => x.type === 'pie'))) for (const Ly of g.layers) if (Ly.plots.length && Ly.plots.every(x => x.type === 'pie')) Ly.type = 'pie';
+    const geo = xmlGeo(a);
+    place(g, geo);
+    if (geo.active) ctx.active = g.id;
+    return g;
+  }
+  function xmlLayer(ctx, t) {
+    const Ly = G.newLayer('xy');
+    Ly.legend.show = false;
+    const unknown = {};
+    for (const c of t.kids) {
+      if (c.name === 'curve') xmlCurve(ctx, Ly, c);
+      else if (c.name === 'function') xmlFunction(ctx, Ly, c);
+      else if (c.name === 'spectrogram') xmlSpectrogram(ctx, Ly, c);
+      else if (!/^(title|axis|grid|item|canvas|page|speed|frame|filter|background|layer)$/.test(c.name)) unknown[c.name] = (unknown[c.name] || 0) + 1;
+    }
+    for (const [k, n] of Object.entries(unknown)) skip(ctx, 'parts of graphs BluePlot does not read yet (<' + k + '>)', n);
+    const title = kid(t, 'title');
+    if (title && title.a.on !== '0') Ly.title = richText(title.a.text || '');
+    // axes: 0 left, 1 right, 2 bottom, 3 top
+    const fixed = t.a.autoscale !== '1', firstName = k => { const pl = Ly.plots.find(x => x.data[k]); return pl ? pl['_' + k] || '' : ''; };
+    const ax = Ly.axes, seen = {};
+    for (const A0 of kidsOf(t, 'axis')) {
+      const id = +A0.a.id, on = A0.a.on !== '0', k = AXIS[id];
+      seen[id] = on;
+      if (!k) continue;
+      if (id === 3) { if (on) ax.x.opposite = true; continue; }
+      const A = ax[k];
+      if (id === 1) A.show = on || Ly.plots.some(x => x.axis === 'y2');
+      else if (!on) A.show = false;
+      const div = kid(A0, 'div'), tt = kid(A0, 'title');
+      if (tt && tt.a.on !== '0') {
+        let s = String(tt.a.text || '');
+        s = s.replace(/%\(\?X\)/g, firstName('x')).replace(/%\(\?Y\)/g, firstName('y'));
+        A.title = richText(s);
+      }
+      if (div) {
+        const lo = +div.a.from, hi = +div.a.to, step = +div.a.step, minor = +div.a.min;
+        A.scale = SCALE[+div.a.type] || 'linear';
+        if (div.a.inv === '1' || div.a.invert === '1') A.reverse = true;
+        if (fixed && isFinite(lo) && isFinite(hi) && hi > lo && !(A.scale !== 'linear' && lo <= 0)) { A.auto = false; A.min = lo; A.max = hi; }
+        if (step > 0 && isFinite(step)) A.step = step;
+        if (minor >= 0 && isFinite(minor)) A.minor = Math.min(9, minor | 0);
+      }
+    }
+    if (seen[0] === false && seen[1] === true) ax.y.show = false;
+    // the grid: a line for each kind that is drawn (QtiPlot draws none unless asked, whatever BluePlot's theme does)
+    const grid = kid(t, 'grid');
+    ax.x.grid = false; ax.y.grid = false;
+    if (grid) { if (kid(grid, 'majx')) ax.x.grid = true; if (kid(grid, 'minx')) ax.x.minorGrid = true; if (kid(grid, 'majy')) ax.y.grid = true; if (kid(grid, 'miny')) ax.y.minorGrid = true; }
+    // legends (type 2) and texts
+    for (const it of kidsOf(t, 'item')) {
+      const text = String(it.a.text || '');
+      if (it.a.type === '2' || /\\l\(\d+\)/.test(text)) {
+        Ly.legend.show = it.a.on !== '0';
+        Ly.legend.frame = +it.a.frame > 0;
+        const xa = ax.x, ya = ax.y, x = +it.a.x, y = +it.a.y;
+        if (!xa.auto && !ya.auto && isFinite(x) && isFinite(y) && xa.scale === 'linear' && ya.scale === 'linear') {
+          Ly.legend.pos = 'custom';
+          Ly.legend.x = Math.max(0, Math.min(0.95, (x - xa.min) / (xa.max - xa.min)));
+          Ly.legend.y = Math.max(0.05, Math.min(1, (y - ya.min) / (ya.max - ya.min)));
+        }
+        for (const line of text.split(/\n|\r/)) {
+          const m = /\\l\((\d+)\)(.*)$/.exec(line);
+          if (!m) continue;
+          const pl = Ly.plots[+m[1] - 1], name = richText(m[2]).trim();
+          if (pl && name && !/%\(\d+/.test(name)) pl.name = name;
+        }
+      } else if (text) textAnnotation(Ly, { text, x: +it.a.x, y: +it.a.y, color: xcolor(it.a.color || it.a.tc) || null, frame: +it.a.frame > 0 });
+      else if (it.a.x1 !== undefined || it.a.endX !== undefined) {
+        const v = [it.a.x1 || it.a.startX, it.a.y1 || it.a.startY, it.a.x2 || it.a.endX, it.a.y2 || it.a.endY].map(Number);
+        if (v.every(isFinite)) Ly.annotations.push({ id: U.uid('a'), type: it.a.endArrow === '1' || it.a.ea === '1' ? 'arrow' : 'line', coords: 'data', x: v[0], y: v[1], x2: v[2], y2: v[3], color: xcolor(it.a.lc) || null, width: Math.max(0.3, (+it.a.lw || 1) * 0.75) });
+      }
+    }
+    for (const pl of Ly.plots) { delete pl._x; delete pl._y; }
+    if (Ly.plots.length && Ly.plots.every(x => x.type === 'pie')) Ly.type = 'pie';
+    return Ly;
+  }
+  /** A column of a table, by the table's name and the column's name (curve attributes table, x, y). */
+  function xmlColumn(ctx, table, name) {
+    const t = ctx.tables.get(table);
+    if (!t || name === undefined || name === '') return null;
+    const c = t.byLabel.get(name) || (/^\d+$/.test(name) ? t.sheet.columns[+name - 1] : null);
+    return c ? { ref: { book: t.book.id, sheet: t.sheet.id, col: c.id }, col: c, table: t } : null;
+  }
+  function xmlCurve(ctx, Ly, c) {
+    const a = c.a, type = +a.type, tp = TYPE[type];
+    if (!tp) { skip(ctx, 'curves of a kind BluePlot does not draw (QtiPlot type ' + type + ')'); return; }
+    const y = xmlColumn(ctx, a.table, a.y);
+    if (!y) { skip(ctx, 'curves whose data are not in the project'); return; }
+    if (tp === 'box') {
+      const prev = Ly.plots.find(q => q.type === 'box' && q.data.cols);
+      if (prev) prev.data.cols.push(y.ref); else { const bp = G.newPlot('box', { cols: [y.ref] }); bp.name = y.col.longName || y.col.name; Ly.plots.push(bp); }
+      return;
+    }
+    const x = xmlColumn(ctx, a.table, a.x), data = { y: y.ref };
+    if (x && tp !== 'histogram') data.x = x.ref;
+    const pl = G.newPlot(tp, data), st = pl.style;
+    // QtiPlot names a curve by its column's label, or table_label for numbered columns
+    pl._x = x ? x.col.longName || a.table + '_' + a.x : ''; pl._y = y.col.longName || a.table + '_' + a.y;
+    const lc = xcolor(a.lc), lw = +a.lw;
+    if (lc) st.color = lc;
+    if (lw > 0) st.lineWidth = Math.max(0.3, lw * 0.75);
+    if (a.ls !== undefined) st.lineStyle = LINE[+a.ls] || 'solid';
+    // symbols: <symbol> or symbol attributes (type, size, colours)
+    const sy = kid(c, 'symbol'), symType = sy ? +(sy.a.type || sy.a.style) : +(a.sym !== undefined ? a.sym : a.st);
+    if (symType > 0 || tp === 'scatter' || tp === 'linesymbol') {
+      st.symbol = SYMBOL[symType] || 'circle';
+      const size = sy ? +sy.a.size : +a.ss;
+      if (size > 0) st.symbolSize = Math.max(1.5, size * 0.75);
+      const sc = xcolor(sy ? sy.a.lc || sy.a.color : a.sc), fc = sy ? sy.a.fc || sy.a.fill : a.sfc;
+      if (sc && (tp === 'scatter' || !lc)) st.color = sc;
+      if (fc === '-1' || fc === 'none') st.symbolFill = 'hollow'; else if (xcolor(fc) && xcolor(fc) !== st.color) st.fill = xcolor(fc);
+      if (tp === 'line') pl.type = 'linesymbol';
+    } else if (tp === 'line' || tp === 'spline' || tp === 'step') st.symbol = 'none';
+    if (a.line === '0' && tp === 'line') { pl.type = 'scatter'; if (!st.symbol || st.symbol === 'none') st.symbol = 'circle'; }
+    if (type === 8) st.connect = 'stepH';
+    if (type === 15) st.connect = 'stepV';
+    // area and bars: the brush
+    const brs = +a.brs, brc = xcolor(a.brc);
+    if (brs > 0 && brc && (tp === 'line' || tp === 'spline' || tp === 'linesymbol' || tp === 'step')) { st.fillArea = true; st.fill = brc; }
+    if ((tp === 'area' || tp === 'column' || tp === 'bar' || tp === 'histogram') && brc && brs > 0) { if (tp === 'area') st.fill = brc; else st.color = brc; }
+    if ((tp === 'column' || tp === 'bar' || tp === 'histogram') && isFinite(+a.gap) && +a.gap >= 0 && +a.gap < 100) st.barWidth = Math.max(0.05, 1 - +a.gap / 100);
+    if (type === 21 || type === 22) Ly.barMode = 'stack';
+    if (+a.yAxis === 1) pl.axis = 'y2';
+    if (a.on === '0') pl.visible = false;
+    if ((+a.from > 0) || (a.to !== undefined && +a.to >= 0)) skip(ctx, 'row ranges of curves (the whole columns are drawn)');
+    // error bars of this curve
+    for (const e of kidsOf(c, 'errorBars').concat(kidsOf(c, 'errors'))) {
+      const ec = xmlColumn(ctx, e.a.table || a.table, e.a.col || e.a.y);
+      if (ec) { pl.data[+e.a.dir === 0 || e.a.dir === 'x' ? 'xErr' : 'yErr'] = ec.ref; const col = xcolor(e.a.lc || e.a.color); if (col) st.errColor = col; }
+    }
+    if (a.xErr) { const e = xmlColumn(ctx, a.table, a.xErr); if (e) pl.data.xErr = e.ref; }
+    if (a.yErr) { const e = xmlColumn(ctx, a.table, a.yErr); if (e) pl.data.yErr = e.ref; }
+    pl.name = pl._y;
+    Ly.plots.push(pl);
+  }
+  function xmlFunction(ctx, Ly, f) {
+    const a = f.a, expr = a.expr || a.formula || (kid(f, 'expression') || {}).text;
+    const from = +(a.from !== undefined ? a.from : a.start), to = +(a.to !== undefined ? a.to : a.end);
+    if (!expr || !isFinite(from) || !isFinite(to)) { skip(ctx, 'function curves BluePlot could not read'); return; }
+    addFunction(ctx, Ly, renameVar(expr, a.var || 'x', 'x'), [from, to], +a.points || 200, a.title || expr);
+  }
+  function xmlSpectrogram(ctx, Ly, s) {
+    const m = ctx.matrices.get(s.a.matrix || '');
+    if (!m) { skip(ctx, 'colour maps of matrices that are not in the project'); return; }
+    const image = s.a.image !== '0', lines = s.a.contours === '1' || s.a.contourLines === '1';
+    const pl = G.newPlot(image ? 'heatmap' : 'contour', { matrix: m.id });
+    pl.name = m.name;
+    if (!image) pl.style.contourFill = false;
+    Ly.plots.push(pl);
+    if (image && lines) { const c = G.newPlot('contour', { matrix: m.id }); c.style.contourFill = false; c.legend = false; Ly.plots.push(c); }
+  }
+
+  BP.qtiplot = { isQti, isQtiXml, versionOf, parse, richText };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

@@ -1,5 +1,21 @@
 # Changes
 
+## Unreleased
+
+- QtiPlot 1.x projects in the XML layout (QtiPlot 1.2): tables, column statistics (computed again on opening),
+  graphs with their curves, colours, axis ranges and titles, grids and legends, hidden and active windows.
+- Charts of Excel (`.xlsx`) and OpenDocument (`.ods`) spreadsheets open as graphs of the imported data.
+- GROMACS `.xvg` files open with the graph they describe (title, axis titles, legends, error bars, log axes).
+- QtiPlot graphs without a grid no longer get BluePlot's theme grid.
+- Origin `.opju` projects (Origin 2018 and later) now open with their graphs (curves, colours, axis ranges and titles,
+  grids, legends) and with the long names, units and comments of their columns.
+- Curves from Origin projects are named as Origin's legends name them (first line of the column's comments, else the
+  long name), and legends are placed where Origin put them (shown for a single curve too).
+- Origin graphs keep their symbol colours, error bars, coloured axis titles and the axes-only look (no box) when
+  Origin draws no top and right axis lines.
+- Curves can have symbols in a colour of their own (Symbol colour in the curve's properties), and axis titles a
+  colour of their own (Title colour in the axis properties).
+
 ## 0.1.0 — 2026-12-10
 
 The first version.

@@ -3,7 +3,7 @@
 # (makepkg installs the build tools listed in makedepends with -s; it asks for your password to install the package)
 # Maintainer: Frederico Henrique Do. C. R. Ferreira
 pkgname=blueplot
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Worksheets, scientific graphs, curve fitting and statistics (a vibe-coded program)'
 arch=('x86_64' 'aarch64')

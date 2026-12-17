@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.2.0 — 2026-12-17
 
 - Global fits: one model fitted to several datasets at once, with shared parameters, a table of each dataset's values,
   and bands for each curve.

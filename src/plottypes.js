@@ -483,6 +483,15 @@
   function drawHeatmap(ctx) {
     const { P, d, st, ax, ay } = ctx, g = gridOf(d, st);
     if (!g) return;
+    if (truePicture(d, st)) {
+      // an imported colour picture: its own colours
+      const pic = BP.image.pictureRGBA(d.matrix.picture), img = { width: pic.w, height: pic.h, data: pic.rgba };
+      const dx = g.nx > 1 ? (g.x1 - g.x0) / (g.nx - 1) : 1, dy = g.ny > 1 ? (g.y1 - g.y0) / (g.ny - 1) : 1;
+      const X0 = ax.toPx(g.x0 - dx / 2), X1 = ax.toPx(g.x1 + dx / 2), Y0 = ay.toPx(g.y1 + dy / 2), Y1 = ay.toPx(g.y0 - dy / 2);
+      P.image(Math.min(X0, X1), Math.min(Y0, Y1), Math.abs(X1 - X0), Math.abs(Y1 - Y0), img, !!st.smooth);
+      hitsGrid(ctx, g);
+      return;
+    }
     const [lo, hi] = zRange(g, st), L = D.lut(st.colormap), img = { width: g.nx, height: g.ny, data: new Uint8Array(g.nx * g.ny * 4) };
     for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
       const v = g.z[j * g.nx + i], o = ((g.ny - 1 - j) * g.nx + i) * 4;
@@ -626,7 +635,8 @@
     radar: { name: 'Radar (spider)', group: 'Specialised', needs: ['y'], layer: 'radar', defaults: { fillOpacity: 0.2 } },
     scatter3d: { name: '3D scatter', group: '3D', needs: ['y', 'z'], layer: '3d', defaults: { lineStyle: 'none' } },
     line3d: { name: '3D line (trajectory)', group: '3D', needs: ['y', 'z'], layer: '3d', defaults: { symbol: 'none' } },
-    surface: { name: '3D surface', group: '3D', needs: ['matrix|xyz'], layer: '3d', colormapped: true }
+    surface: { name: '3D surface', group: '3D', needs: ['matrix|xyz'], layer: '3d', colormapped: true },
+    bar3d: { name: '3D bars', group: '3D', needs: ['matrix|xyz'], layer: '3d', colormapped: true, defaults: { barWidth: 0.7 } }
   };
   const cRange = (d, st) => colourRange(U.extent(d.color || d.z || [0, 1]), st);
 
@@ -642,13 +652,18 @@
     void t;
     if (st.symbol && st.symbol !== 'none' && it.type !== 'line3d') drawSymbol(P, st.symbol, x + w / 2, y, Math.min(st.ss, size * 0.9), st.color, st);
   }
-  function needsColorbar(project, L) { return L.plots.some(p => p.visible !== false && TYPES[p.type] && TYPES[p.type].colormapped); }
+  /** Whether a heat map shows the colours of an imported picture (its matrix keeps them) rather than a colour map. */
+  const truePicture = (d, st) => !!(d && d.matrix && d.matrix.picture && st && st.trueColor !== false && BP.image && d.matrix.picture.length > 30);
+  function needsColorbar(project, L) {
+    return L.plots.some(p => p.visible !== false && TYPES[p.type] && TYPES[p.type].colormapped && !(p.type === 'heatmap' && p.data && p.data.matrix && (BP.data.win(project, p.data.matrix) || {}).picture && p.style.trueColor !== false));
+  }
   /** What the colour bar of a layer shows, and how wide it is (points). */
   function colorbarInfo(env, layer) {
     const p = layer.plots.find(q => q.visible !== false && TYPES[q.type] && TYPES[q.type].colormapped);
     if (!p) return null;
     const d = resolve(env.project, p, layer), st = style(p, '#000', env);
     if (!d || d.error) return null;
+    if (p.type === 'heatmap' && truePicture(d, st)) return null;
     let lo, hi;
     if (p.type === 'cscatter') [lo, hi] = cRange(d, st);
     else { let g = null; try { g = gridOf(d, st); } catch (e) { return null; } if (!g) return null; [lo, hi] = zRange(g, st); }

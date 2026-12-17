@@ -149,7 +149,8 @@ moves the page. Delete removes the selected text, arrow or plot. Right-click any
 - **Layer**: legend (position, columns, frame), bars side by side, stacked or to 100 %, waterfall offsets, frame,
   plot-area colour, colour scale, 3D view angles and perspective, the position of the frame.
 - **Axes**: title, automatic or fixed range, scale (linear, log, ln, log₂, 1/x, √x, probability), tick step and minor
-  ticks, number format, grids, reversing.
+  ticks, number format, grids, reversing, and a break (leave out the values between two numbers, drawn with
+  slanted marks at a chosen place along the axis).
 - **Plots**: order, visibility, data columns (*Data…*), and the style: colour, line, symbol, fill, opacity, error-bar
   caps, value labels, and what belongs to the plot type (bins of a histogram, whiskers of a box, colour map and levels
   of a contour, mesh of a surface…).
@@ -243,6 +244,25 @@ Select the columns first (Ctrl+A for all).
 Exact p values are used for small samples without ties (Mann–Whitney, Wilcoxon, Kendall); otherwise the normal
 approximation with tie corrections.
 
+## Pictures and the digitizer
+
+- **Opening a picture**: PNG, TIFF, BMP, JPEG, GIF and WebP files open (File › Open) as a matrix of their pixels, with x
+  and y in pixels and the first row of the picture at the top. Grey pictures keep their values, 16-bit and 32-bit TIFF
+  and 16-bit PNG included. A colour picture's matrix holds its intensity (0.299 R + 0.587 G + 0.114 B); its colours are
+  kept, so its heat map shows the picture as it is (untick *Its own colours* in the plot's properties for a colour
+  map), and *Split colour channels* makes a matrix of each colour.
+- **Image operations** (Analysis › Image operations) work on the active matrix — a picture or any other matrix: Gaussian
+  smoothing, median filter, edges (Sobel), threshold (Otsu's level by default), invert, histogram equalization,
+  background subtraction (what is left when features up to a given size are removed), rotations by quarter turns,
+  flips, crop and resize. The matrix changes (Undo brings it back), or tick *As a new matrix*.
+- **Line profile**: the values along a straight line, as a worksheet and a graph.
+- **Count particles**: the regions above (or below) a level — Otsu's by default — with their areas, centres and
+  intensities, in a worksheet and marked on a heat map.
+- **Digitize a graph image** (Data › Digitize): open a picture of a graph (a scan, a figure of a paper). Click two
+  points of the X axis and two of the Y axis and type their values (log axes allowed; a slightly rotated scan is
+  fine). Then click the data points (right-click removes the last one), or pick the colour of a curve and press
+  *Trace* to follow it. *Make the worksheet* writes X and Y and plots them.
+
 ## Molecular dynamics (Analysis › Molecular dynamics)
 
 - **Free-energy profile**: G = −kT ln P of one collective variable (a column), in kcal/mol, kJ/mol, eV or kT, at the
@@ -262,7 +282,8 @@ approximation with tie corrections.
 ## Matrices
 
 A matrix is a grid of Z values over evenly spaced X and Y. *Size and values* sets the size, the X and Y ranges and a
-formula of x and y; *To XYZ columns* turns it into three columns. Plot it as a heat map, a contour or a 3D surface.
+formula of x and y; *To XYZ columns* turns it into three columns. Plot it as a heat map, a contour, a 3D surface or 3D
+bars (one bar per cell, coloured by height; X, Y, Z columns give one bar per point).
 X, Y, Z columns become a matrix with Data › *XYZ columns to a matrix*. A complete regular grid is kept as it is;
 for scattered points each node gets its value from the nearest points, either by a local plane fit (the default:
 smooth, keeps slopes and reproduces a plane exactly) or by inverse-distance weighting (Shepard: never goes beyond the

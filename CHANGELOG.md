@@ -12,6 +12,13 @@
   (AUC, Youden's threshold), Kaplan–Meier survival with the log-rank test, repeated-measures ANOVA with sphericity
   corrections, Dunn's test after Kruskal–Wallis.
 - Molecular dynamics: free-energy profiles and maps, block averaging, WHAM for umbrella sampling.
+- Axis breaks: leave out a range of an axis, with slanted marks where it is cut.
+- 3D bar charts of matrices and of X, Y, Z columns.
+- Pictures (PNG, TIFF, BMP, JPEG, GIF, WebP) open as matrices; colour pictures keep their colours on heat maps.
+- Image operations: smoothing, median filter, edges, thresholds (Otsu), invert, equalization, background
+  subtraction, rotations, flips, crop and resize; line profiles, particle counting and colour channels.
+- A digitizer reads the points of a graph in a picture (clicked or traced by colour), with log axes and slightly
+  rotated scans.
 
 - QtiPlot 1.x projects in the XML layout (QtiPlot 1.2): tables, column statistics (computed again on opening),
   graphs with their curves, colours, axis ranges and titles, grids and legends, hidden and active windows.

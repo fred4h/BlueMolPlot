@@ -90,6 +90,7 @@ make('scatter3d', () => { const g = M.plotColumns(p, sel(sh4, [xx, yy, zz]), 'sc
 make('line3d', () => M.plotColumns(p, sel(sh, [cx, c1, cz]), 'line3d'));
 make('surface_matrix', () => M.plotMatrix(p, mat, 'surface'));
 make('surface_xyz', () => M.plotColumns(p, sel(sh4, [xx, yy, zz]), 'surface'));
+make('bar3d_matrix', () => M.plotMatrix(p, mat, 'bar3d'));
 make('panels_vertical', () => M.plotColumns(p, sel(sh, [cx, c1, c2]), 'line', { layout: 'vertical' }));
 make('panels_grid', () => M.plotColumns(p, sel(sh2, [g1, g2, g3]), 'histogram', { layout: 'grid' }));
 make('double_y', () => M.plotColumns(p, sel(sh, [cx, c1, c2]), 'line', { layout: 'doubleY' }));

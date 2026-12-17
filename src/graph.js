@@ -487,7 +487,7 @@
         else { P.text(pos + sgn * off, p, labs[j], { size: tickSize, family: fam, color: col, anchor: sgn < 0 ? 'end' : 'start', base: 'middle' }); maxW = Math.max(maxW, D.measure(labs[j], tickSize, fam)); }
       });
       if (a.title) {
-        const tsty = { size: titleSize, family: fam, color: col, anchor: 'middle', bold: !!th.boldTitles };
+        const tsty = { size: titleSize, family: fam, color: a.titleColor || col, anchor: 'middle', bold: !!th.boldTitles };
         if (horiz) P.text(frame.x + frame.w / 2, pos + off + tickSize * 1.15 + titleSize * 1.15, a.title, tsty);
         else P.text(pos + sgn * (off + maxW + titleSize * 0.55), frame.y + frame.h / 2, a.title, Object.assign(tsty, { rotate: sgn < 0 ? 90 : -90, base: sgn < 0 ? 'bottom' : 'bottom' }));
       }

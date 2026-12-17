@@ -638,6 +638,7 @@
     if (ap[0].length >= 6 && !shown(ap[0][3]) && !labels(ap[0][2])) ax.x.show = false;
     if (ap[1].length >= 6 && !shown(ap[1][3]) && !labels(ap[1][2])) ax.y.show = false;
     const right = ap[1].length >= 6 && labels(ap[1][4]);
+    if (ap[0].length >= 6 && ap[1].length >= 6) Ly.frame = shown(ap[0][5]) || shown(ap[1][5]);   // a box, or the axes only
     // curves; error bars join the curve before them
     const curves = [], pending = [];
     for (const c of L.curves) curves.push(curve(out, Ly, c, pending));
@@ -673,10 +674,12 @@
       if (AXIS_TITLES[name]) {
         const t = originText(decode(a.d2, 0, a.d2.length), subst), k = AXIS_TITLES[name];
         if (!t) continue;
-        if (b.right) { if (k === 'y' || k === 'y2') ax.y2.title = t; }
-        else if (k === 'x2') { if (!ax.x.title) ax.x.title = t; }
-        else if (k === 'y2') { if (ax.y2.show) ax.y2.title = t; else if (!ax.y.title) ax.y.title = t; }
-        else ax[k].title = t;
+        let A = null;
+        if (b.right) { if (k === 'y' || k === 'y2') A = ax.y2; }
+        else if (k === 'x2') { if (!ax.x.title) A = ax.x; }
+        else if (k === 'y2') { if (ax.y2.show) A = ax.y2; else if (!ax.y.title) A = ax.y; }
+        else A = ax[k];
+        if (A) { A.title = t; const tc = textColor(a.h); if (tc) A.titleColor = tc; }
         continue;
       }
       const r = { l: a.h.i16(0x03), t: a.h.i16(0x05), r: a.h.i16(0x07), b: a.h.i16(0x09) };
@@ -684,7 +687,8 @@
         legend(Ly, decode(a.d2, 0, a.d2.length), subst, curveAt);
         // where Origin put it: its corner inside the layer's frame (both in page units)
         const f = b.rect;
-        if (f && f.r > f.l && f.b > f.t && r.r > r.l && r.b > r.t && r.l >= f.l - (f.r - f.l) * 0.02 && r.l < f.r && r.t >= f.t - (f.b - f.t) * 0.02 && r.t < f.b) {
+        const pw = w.width > 0 ? w.width : Infinity, ph = w.height > 0 ? w.height : Infinity;
+        if (f && f.r > f.l && f.b > f.t && r.r > r.l && r.b > r.t && r.l >= 0 && r.t >= 0 && r.l < pw && r.t < ph) {
           Ly.legend.pos = 'custom';
           Ly.legend.x = Math.max(0, Math.min(0.95, (r.l - f.l) / (f.r - f.l)));
           Ly.legend.y = Math.max(0.05, Math.min(1, 1 - (r.t - f.t) / (f.b - f.t)));
@@ -692,7 +696,7 @@
         continue;
       }
       if (SKIP_TEXT.test(name)) continue;
-      const color = colorAt(a.h, 0x33), col = color && color !== '#000000' ? color : null;
+      const col = textColor(a.h);
       if (kind === 0x00) {
         const t = originText(decode(a.d2, 0, a.d2.length), subst);
         if (!t) continue;
@@ -716,9 +720,15 @@
       else if (a.d1.n === 40 && a.d1.u8(0) === 4) skip(ctx, 'pictures on graphs');
     }
   }
+  /** A text's colour, when not black: as a curve's colour, or a palette index with 7 in its last byte (.opju). */
+  function textColor(h) {
+    const c = colorAt(h, 0x33) || (h.u8(0x36) === 7 && h.u8(0x33) < 0x64 ? PALETTE[h.u8(0x33)] || null : null);
+    return c && c !== '#000000' ? c : null;
+  }
   /** The legend's text: "\l(1) %(1)" or "\l(2.1) %(2.1)" lines; a line with words of its own renames its curve. */
   function legend(Ly, text, subst, curveAt) {
     Ly.legend.show = true;
+    Ly.legend.always = true;   // Origin shows a legend of one curve too
     for (const line of String(text).split(/\r\n|\r|\n/)) {
       const m = /\\l\((\d+)(?:\.(\d+))?\)(.*)$/.exec(line);
       if (!m) continue;
@@ -734,8 +744,10 @@
     const h = c.h, type = h.u8(0x4C);
     const yr = refOf(out, h.u16(0x04)), xr = refOf(out, h.u16(0x23));
     if (ERRORS[type]) {
-      // error bars belong to the curve drawn before them (the last one with the same x)
-      const host = [...Ly.plots].reverse().find(pl => pl.data && pl.data.y && (!xr || !xr.ref || !pl.data.x || pl.data.x.col === xr.ref.col)) || null;
+      // error bars belong to a curve drawn before them: the one whose y data they name in place of an x (Origin 2018
+      // and later), else the last one with the same x
+      const before = [...Ly.plots].reverse().filter(pl => pl.data && pl.data.y);
+      const host = (xr && xr.ref && before.find(pl => pl.data.y.col === xr.ref.col)) || before.find(pl => !xr || !xr.ref || !pl.data.x || pl.data.x.col === xr.ref.col) || null;
       pending.push({ dir: ERRORS[type], err: yr && yr.ref, host });
       return null;
     }
@@ -810,6 +822,7 @@
       st.symbol = SYMBOL[shape] || 'circle';
       if (size > 0) st.symbolSize = Math.max(1.5, Math.min(30, size * 0.6));
       if (sc && (t !== 'linesymbol' || !lc)) st.color = sc;
+      else if (sc && sc !== lc) st.symbolColor = sc;
       if (interior === 1 || interior === 3) st.symbolFill = 'hollow';
       else if (sf && sf !== (sc || lc) && interior !== 0) st.fill = sf;
     }
@@ -947,8 +960,9 @@
    *   a window header starts with two zero bytes and the window's name, and 01 00 0a follows it;
    *   a layer header comes after a window header (or another layer) and is followed by the layer's name (a varint
    *     size, the name, "\n");
-   *   an annotation (axis titles, the legend, texts: a header of 120 to 400 bytes with its name at 0x46) is followed by
-   *     a zero byte, its second record, then its text (a varint size, the text, "\n");
+   *   an annotation (axis titles, the legend, texts: a header of 159 bytes with its name at 0x46) is followed by a zero
+   *     byte, its second record (compressed as the others, or a zero byte and a plain .opj block), then its text (a
+   *     varint size, the text, "\n"; or an .opj block);
    *   a curve (data plot, or a workbook's column) names its dataset at 0x04 (and its x dataset at 0x23); a column is
    *     followed by its properties (01 00 0a when it has none) and its labels (a varint size, then the text's length
    *     and the text: long name, units and comments on lines of their own);
@@ -965,6 +979,13 @@
       if (!vi || vi[0] < 4 || vi[0] > 1048576 || vi[1] + vi[0] > n) return null;
       const end = vi[1] + vi[0], d = unruns(u8, vi[1], end, 65536);
       return d ? { d, end } : null;
+    };
+    /** A plain .opj block at at (a 4-byte size, "\n", the bytes and "\n" unless empty): { d, end }, or null. */
+    const block = at => {
+      if (at + 5 > n || u8[at + 4] !== 10) return null;
+      const k = u8[at] + u8[at + 1] * 256 + u8[at + 2] * 65536 + u8[at + 3] * 16777216;
+      if (k > 65536 || at + 5 + k > n || (k && u8[at + 5 + k] !== 10)) return null;
+      return { d: u8.subarray(at + 5, at + 5 + k), end: at + 5 + k + (k ? 1 : 0) };
     };
     /** A varint-sized entry ending with "\n" at at: { d, end }, or null. */
     const prec = (at, max) => { const vi = varint(at); if (!vi || vi[0] > (max || 1048576) || vi[1] + vi[0] >= n || u8[vi[1] + vi[0]] !== 10) return null; return { d: u8.subarray(vi[1], vi[1] + vi[0]), end: vi[1] + vi[0] + 1 }; };
@@ -995,13 +1016,13 @@
         continue;
       }
       if (!L) continue;
-      // an annotation: 0, its second record, its text
-      if (len >= 120 && len <= 400 && u8[r.end] === 0 && u8[r.end + 1] === 0x80) {
+      // an annotation: 0, its second record (compressed, or 0 and a plain .opj block), its text
+      if (len >= 120 && len <= 400 && u8[r.end] === 0) {
         const name = ident(d, 0x46, 41);
         if (/^[\x20-\x7e]*$/.test(name)) {
-          const d1 = zrec(r.end + 1);
+          const d1 = zrec(r.end + 1) || (u8[r.end + 1] === 0 ? block(r.end + 2) : null);
           if (d1) {
-            const t = prec(d1.end, 65536);
+            const t = prec(d1.end, 65536) || block(d1.end);
             L.annotations.push({ h, d1: view(d1.d), d2: t ? t.d : EMPTY, group: null, name });
             at = d1.end - 1;   // the text is not skipped: an entry that only looks like one must not hide what follows
             continue;

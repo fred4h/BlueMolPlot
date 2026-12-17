@@ -329,10 +329,14 @@ function sampleOpjuGraph() {
   parts.push(opjuDataset('Book1_A', 0x7003, 4, B([5], varint(3), odd(3), fl([0, 5, 10])), null, { streamed: true }));
   parts.push(opjuDataset('Book1_B', 0x7003, 4, B([5], varint(3), odd(3), fl([-0.5, 0.25, 0.75])), null, { streamed: true }));
   parts.push(opjuDataset('Book1_C', 0x7003, 4, B([5], varint(3), odd(3), fl([0.5, 0, -0.25])), null, { streamed: true }));
+  parts.push(opjuDataset('Book1_D', 0x7003, 4, B([5], varint(3), odd(3), fl([0.125, 0.125, 0.25])), null, { streamed: true }));
   parts.push(Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 10]));
   // the workbook: window, sheet, columns (the second with a property list before its labels)
   parts.push(Z(rec(195, [[0x02, 'str', 'Book1'], [0x1B, 'i16', 10], [0x1D, 'i16', 10], [0x1F, 'i16', 400], [0x21, 'i16', 300]])), [1, 0, 10]);
   parts.push(Z(rec(405, [[0x0F, 'f64', 0], [0x3A, 'f64', 0]])), P(Buffer.from('Sheet1')), [0], P(Buffer.from([1, 2, 3])));
+  // the formula of column B: a worksheet annotation named after it, its second record a plain .opj block after a 0
+  const f = Buffer.from('col(A)^2\0', 'latin1');
+  parts.push(Z(rec(159, [[0x02, 'u8', 6], [0x28, 'u8', 0x10], [0x46, 'str', 'B']])), [0, 0], block(f), END);
   const column = (name, ds, role) => Z(rec(519, [[0x04, 'u16', ds], [0x11, 'u8', role], [0x12, 'str', name]]));
   parts.push(column('A', 1, 3), [1, 0, 10], label('Time\r\nns'));
   parts.push(column('B', 2, 0), P(B([1, 0x13], 'ColComment', [4, 1])), label('Signal\r\nmV\r\nfirst run'));
@@ -341,15 +345,16 @@ function sampleOpjuGraph() {
   parts.push(Z(rec(195, [[0x02, 'str', 'Graph1'], [0x1B, 'i16', 20], [0x1D, 'i16', 20], [0x1F, 'i16', 500], [0x21, 'i16', 400], [0x23, 'i16', 6432], [0x25, 'i16', 4923], [0x45, 'str', 'Line']])), [1, 0, 10]);
   parts.push(Z(rec(405, [[0x0F, 'f64', 0], [0x17, 'f64', 10], [0x1F, 'f64', 2], [0x3A, 'f64', -1], [0x42, 'f64', 1], [0x4A, 'f64', 0.5], [0x71, 'i16', 1000], [0x73, 'i16', 500], [0x75, 'i16', 5000], [0x77, 'i16', 4500]])), [0, 10, 0], P(Buffer.from([7, 7, 7])));
   // 0.5392156862745098 is 41 41 41 41 41 41 e1 3f: a run of one byte inside the record
-  const note = (name, text, o) => B(Z(rec(159, [[0x02, 'u8', 0], [0x03, 'i16', o.l], [0x05, 'i16', o.t], [0x07, 'i16', o.r], [0x09, 'i16', o.b], [0x13, 'f64', 0.5392156862745098], [0x28, 'u8', o.flags], [0x46, 'str', name]])),
+  const note = (name, text, o) => B(Z(rec(159, [[0x02, 'u8', 0], [0x03, 'i16', o.l], [0x05, 'i16', o.t], [0x07, 'i16', o.r], [0x09, 'i16', o.b], [0x13, 'f64', 0.5392156862745098], [0x28, 'u8', o.flags], [0x33, 'bytes', o.color || [0, 0, 0, 0]], [0x46, 'str', name]])),
     [0], Z(rec(64, [[0, 'u8', 1], [8, 'f64', 2.5]])), P(Buffer.from(text + '\0', 'latin1')));
   parts.push(note('YR', '%(?Y)', { l: 5100, t: 1000, r: 5300, b: 3000, flags: 0x32 }));
-  parts.push(note('YL', '%(?Y)', { l: 500, t: 1000, r: 700, b: 3000, flags: 0x22 }));
+  parts.push(note('YL', '%(?Y)', { l: 500, t: 1000, r: 700, b: 3000, flags: 0x22, color: [1, 0, 0, 7] }));   // red (palette 1)
   parts.push(note('XB', 'Time (\\i(ns))', { l: 2000, t: 4600, r: 4000, b: 4800, flags: 0x22 }));
   parts.push(note('Legend', '\\l(1) %(1)\r\n\\l(2) %(2)', { l: 4000, t: 1500, r: 4900, b: 2000, flags: 0x20 }));
   const auto = [0xF7, 0xFF, 0xFF, 0xFF];
-  const curve = (y, color) => B(Z(rec(519, [[0x04, 'u16', y], [0x23, 'u16', 1], [0x4C, 'u8', 200], [0x11, 'u8', 1], [0x15, 'u16', 250], [0x26, 'u8', 0x61], [0x12E, 'bytes', auto], [0x132, 'bytes', auto], [0x16A, 'bytes', color]])), [0], P(Buffer.from([9, 9])));
-  parts.push(curve(2, [0xE6, 0xAF, 0x2D, 1]), curve(3, auto));
+  const curve = (y, color, o) => { o = o || {}; return B(Z(rec(519, [[0x04, 'u16', y], [0x23, 'u16', o.x || 1], [0x4C, 'u8', o.type || 200], [0x11, 'u8', 1], [0x15, 'u16', 250], [0x17, 'u8', 2], [0x19, 'u16', 4500], [0x26, 'u8', 0x61], [0x12E, 'bytes', auto], [0x132, 'bytes', o.symbol || auto], [0x16A, 'bytes', color]])), [0], P(Buffer.from([9, 9]))); };
+  // a line + symbol curve with blue symbols, a line in "Auto" colour, and error bars on the first (they name its y)
+  parts.push(curve(2, [0xE6, 0xAF, 0x2D, 1], { type: 202, symbol: [3, 0, 0, 0] }), curve(3, auto), curve(4, auto, { type: 231, x: 2 }));
   const axisList = flags => B(...flags.map(v => Z(rec(519, [[0x26, 'u8', v], [0x16A, 'bytes', auto]]))), [0, 0, 0, 0, 0, 10]);
   parts.push(axisList([0, 0x40, 0x40, 0x40, 0, 0]), axisList([0, 0, 0x40, 0x40, 0, 0]), axisList([0, 0, 0, 0, 0, 0]));
   parts.push(Buffer.from([0, 0, 0, 0, 0, 10]));
@@ -358,16 +363,19 @@ function sampleOpjuGraph() {
 {
   const q = O.parse(sampleOpjuGraph(), 'graph.opju');
   const bk = q.windows.find(w => w.kind === 'book'), cols = bk ? bk.sheets[0].columns : [];
-  check('opju windows: column labels', cols.map(c => [c.longName, c.units, c.comments].join('|')).join(';') === 'Time|ns|;Signal|mV|first run;Signal|mV|second run\nmore notes', cols.map(c => [c.longName, c.units, c.comments]));
+  check('opju windows: column labels and formulas', cols.map(c => [c.longName, c.units, c.comments].join('|')).join(';') === 'Time|ns|;Signal|mV|first run\nOrigin formula: col(A)^2;Signal|mV|second run\nmore notes;||', cols.map(c => [c.longName, c.units, c.comments]));
   const g = q.windows.find(w => w.kind === 'graph'), GL = g && g.layers[0];
-  check('opju windows: the graph and its curves', g && g.name === 'Graph1' && GL.plots.length === 2 && GL.plots.every(pl => pl.type === 'line'), q.windows.map(w => w.kind + ':' + w.name));
+  check('opju windows: the graph and its curves', g && g.name === 'Graph1' && GL.plots.length === 2 && GL.plots.map(pl => pl.type).join() === 'linesymbol,line', q.windows.map(w => w.kind + ':' + w.name));
   if (GL) {
     check('opju windows: curves named like Origin legends (first line of the comments)', GL.plots.map(pl => pl.name).join() === 'first run,second run', GL.plots.map(pl => pl.name));
     check('opju windows: curve colours ("Auto" is black)', GL.plots[0].style.color === '#e6af2d' && GL.plots[1].style.color === '#000000', GL.plots.map(pl => pl.style.color));
+    check('opju windows: symbols in their own colour', GL.plots[0].style.symbol === 'circle' && GL.plots[0].style.symbolColor === '#0000ff', GL.plots[0].style);
+    check('opju windows: error bars on the curve whose y they name', GL.plots[0].data.yErr && GL.plots[0].data.yErr.col === cols[3].id && !GL.plots[1].data.yErr, GL.plots.map(pl => pl.data));
+    check('opju windows: axes only (no box) and a coloured axis title', GL.frame === false && GL.axes.y.titleColor === '#ff0000' && !GL.axes.x.titleColor, [GL.frame, GL.axes.y.titleColor]);
     check('opju windows: axis ranges and steps', !GL.axes.x.auto && GL.axes.x.min === 0 && GL.axes.x.max === 10 && GL.axes.x.step === 2 && GL.axes.y.min === -1 && GL.axes.y.max === 1 && GL.axes.y.step === 0.5, [GL.axes.x, GL.axes.y]);
     check('opju windows: axis titles (custom text and %(?Y))', GL.axes.x.title === 'Time (\\it{ns})' && GL.axes.y.title === 'Signal (mV)', [GL.axes.x.title, GL.axes.y.title]);
     check('opju windows: grids from the axis records', GL.axes.x.grid === true && GL.axes.y.grid === false && !GL.axes.x.minorGrid, [GL.axes.x.grid, GL.axes.y.grid]);
-    check('opju windows: the legend where Origin put it', GL.legend.show && GL.legend.pos === 'custom' && near(GL.legend.x, 0.75, 1e-9) && near(GL.legend.y, 0.75, 1e-9), GL.legend);
+    check('opju windows: the legend where Origin put it', GL.legend.show && GL.legend.always && GL.legend.pos === 'custom' && near(GL.legend.x, 0.75, 1e-9) && near(GL.legend.y, 0.75, 1e-9), GL.legend);
   }
   check('opju windows: says that graphs are read', /reads the workbooks, matrices and graphs/.test(q.importInfo.warnings[0] || ''), q.importInfo.warnings);
 }

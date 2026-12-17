@@ -10,7 +10,11 @@
 - Origin `.opju` projects (Origin 2018 and later) now open with their graphs (curves, colours, axis ranges and titles,
   grids, legends) and with the long names, units and comments of their columns.
 - Curves from Origin projects are named as Origin's legends name them (first line of the column's comments, else the
-  long name), and legends are placed where Origin put them.
+  long name), and legends are placed where Origin put them (shown for a single curve too).
+- Origin graphs keep their symbol colours, error bars, coloured axis titles and the axes-only look (no box) when
+  Origin draws no top and right axis lines.
+- Curves can have symbols in a colour of their own (Symbol colour in the curve's properties), and axis titles a
+  colour of their own (Title colour in the axis properties).
 
 ## 0.1.0 — 2026-12-10
 

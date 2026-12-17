@@ -84,6 +84,7 @@
   const lineStyle = (s, color) => ({ stroke: color || s.color, width: s.lw, dash: D.dashFor(s.lineStyle, s.lw), opacity: s.opacity, cap: 'round', join: 'round' });
   function drawSymbol(P, type, x, y, size, color, s, colorFill) {
     if (type === 'none' || !(size > 0)) return;
+    if (s.symbolColor) color = s.symbolColor;   // symbols in a colour of their own (the line keeps its colour)
     const hollow = s.symbolFill === 'hollow', fillC = colorFill || color;
     const st = { fill: hollow ? (s.hollowBg || '#ffffff') : fillC, fillOpacity: hollow ? 1 : s.opacity, stroke: s.edge === false && !hollow ? 'none' : (s.symbolEdge || (hollow ? color : darker(fillC))), width: Math.max(0.4, size * 0.12), opacity: s.opacity };
     if (type === 'circle' || type === 'dot') { P.circle(x, y, type === 'dot' ? size / 4 : size / 2, st); return; }

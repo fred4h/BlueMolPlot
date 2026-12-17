@@ -7,7 +7,7 @@
 
   const DIST_TYPES = ['histogram', 'kde', 'qq', 'ecdf'];
   const CAT_TYPES = ['box', 'violin', 'interval'];
-  const XYZ_TYPES = ['scatter3d', 'line3d', 'surface', 'heatmap', 'contour', 'ternary'];
+  const XYZ_TYPES = ['scatter3d', 'line3d', 'surface', 'bar3d', 'heatmap', 'contour', 'ternary'];
 
   /** The columns of a selection, in sheet order. sel = { book, sheet, cols: [column ids] } (all columns if empty). */
   function selection(project, sel) {
@@ -192,7 +192,7 @@
     const L = g.layers[0];
     L.plots.push(G.newPlot(type, { matrix: m.id }));
     L.axes.x.title = m.xName || 'X'; L.axes.y.title = m.yName || 'Y';
-    if (type === 'surface') L.axes.z = Object.assign(L.axes.z || G.newAxis(), { title: (m.zName || 'Z') + (m.zUnits ? ' (' + m.zUnits + ')' : '') });
+    if (type === 'surface' || type === 'bar3d') L.axes.z = Object.assign(L.axes.z || G.newAxis(), { title: (m.zName || 'Z') + (m.zUnits ? ' (' + m.zUnits + ')' : '') });
     L.colorbar.title = (m.zName || 'Z') + (m.zUnits ? ' (' + m.zUnits + ')' : '');
     return g;
   }

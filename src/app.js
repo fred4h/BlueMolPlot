@@ -322,7 +322,7 @@
     ['Lines and symbols', [['line', 'pt-line'], ['scatter', 'pt-scatter'], ['linesymbol', 'pt-linesymbol'], ['spline', 'pt-spline'], ['step', 'pt-step'], ['stem', 'pt-stem'], ['band', 'pt-band'], ['bubble', 'pt-bubble'], ['cscatter', 'pt-cscatter'], ['vector', 'pt-vector']]],
     ['Bars, areas and pies', [['column', 'pt-column'], ['column:stack', 'pt-stack', 'Stacked columns'], ['column:percent', 'pt-stack', 'Stacked to 100 %'], ['bar', 'pt-bar'], ['floating', 'pt-floating'], ['area', 'pt-area'], ['area:stack', 'pt-area', 'Stacked areas'], ['pie', 'pt-pie'], ['doughnut', 'pt-doughnut']]],
     ['Statistics', [['histogram', 'pt-histogram'], ['box', 'pt-box'], ['violin', 'pt-violin'], ['interval', 'pt-interval'], ['kde', 'pt-kde'], ['ecdf', 'pt-ecdf'], ['qq', 'pt-qq']]],
-    ['Contour, maps and 3D', [['heatmap', 'pt-heatmap'], ['contour', 'pt-contour'], ['surface', 'pt-surface'], ['scatter3d', 'pt-scatter3d'], ['line3d', 'pt-line3d']]],
+    ['Contour, maps and 3D', [['heatmap', 'pt-heatmap'], ['contour', 'pt-contour'], ['surface', 'pt-surface'], ['bar3d', 'pt-column'], ['scatter3d', 'pt-scatter3d'], ['line3d', 'pt-line3d']]],
     ['Specialised', [['polar', 'pt-polar'], ['radar', 'pt-radar'], ['ternary', 'pt-ternary']]],
     ['Several panels', [['line:vertical', 'pt-panels', 'Stacked panels (shared X)'], ['line:grid', 'pt-grid4', 'Grid of panels'], ['line:doubleY', 'pt-doubley', 'Double Y axis'], ['linesymbol:inset', 'pt-inset', 'With an inset']]]
   ];
@@ -332,7 +332,7 @@
     const [type, mode] = spec.split(':');
     const c = app.ctx();
     try {
-      if (c.matrix) { if (['heatmap', 'contour', 'surface'].includes(type)) return app.plotMatrix(c.matrix, type); throw new Error('A matrix can be plotted as a heat map, contour or 3D surface.'); }
+      if (c.matrix) { if (['heatmap', 'contour', 'surface', 'bar3d'].includes(type)) return app.plotMatrix(c.matrix, type); throw new Error('A matrix can be plotted as a heat map, contour, 3D surface or 3D bars.'); }
       if (!c.sheet) throw new Error('Select the columns to plot in a worksheet first.');
       const o = Object.assign({}, opts);
       if (mode === 'stack' || mode === 'percent') { if (type === 'area') o.areaMode = mode; else o.barMode = mode; }
@@ -508,9 +508,26 @@
         }
         continue;
       }
+      // JPEG, GIF and WebP pictures: decoded by the browser
+      if (BP.image && BP.image.needsBrowser(rd.bytes)) {
+        try { const px = await decodeInBrowser(rd.bytes); importBytes(rd.name, rd.bytes, Object.assign({}, opts, { pixels: px, format: 'image' })); }
+        catch (e) { toast(rd.name + ': ' + (e.message || 'the picture could not be decoded'), 'error'); }
+        continue;
+      }
       importBytes(rd.name, rd.bytes, opts);
     }
   };
+  /** The pixels of a picture the browser can decode: { w, h, rgba }. */
+  async function decodeInBrowser(bytes) {
+    const bmp = await createImageBitmap(new Blob([bytes]));
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width; cv.height = bmp.height;
+    const g = cv.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    return { w: bmp.width, h: bmp.height, rgba: g.getImageData(0, 0, bmp.width, bmp.height).data };
+  }
+  app.readFile = f => readFile(f);
+  app.decodeImage = async bytes => (BP.image.needsBrowser(bytes) ? (px => BP.image.fromSamples(px.w, px.h, 4, px.rgba, 255, 8))(await decodeInBrowser(bytes)) : BP.image.decode(bytes));
   /** Windows of another program's project keep their places, made for that program's screen: when they reach past this
    *  workspace, they move closer together and shrink (not below a usable size) so that they fit. */
   function fitToView(p) {
@@ -556,9 +573,17 @@
     let res;
     try { res = BP.io.importBytes(name, bytes, opts); }
     catch (e) { toast(name + ': ' + e.message, 'error'); return null; }
-    let book, graphs = 0;
+    let book, graphs = 0, mats = [];
     app.commit('Import ' + name, () => {
       const base = name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').slice(0, 24) || 'Data';
+      // arrays of two dimensions (images, MATLAB and HDF5 matrices) become matrices
+      for (const m of res.matrices || []) {
+        const mm = D.newMatrix(app.project, Object.assign({}, m, { name: app.project.windows.some(w => w.name === (m.name || base)) ? D.nextName(app.project, m.name || base) : (m.name || base) }));
+        if (m.comments) mm.comments = m.comments;
+        if (m.picture) mm.picture = m.picture;
+        mats.push(mm);
+      }
+      if (!res.sheets.length && mats.length) return;
       const sheets = res.sheets.map(s => { const sh = D.newSheet(s.name || 'Sheet1', 0); for (const c of s.columns) D.addColumn(sh, { name: undefined, longName: c.longName, units: c.units, comments: c.comments, role: c.role, type: c.type, data: c.data }); return sh; });
       book = D.newBook(app.project, { name: app.project.windows.some(w => w.name === base) ? D.nextName(app.project, base) : base, title: res.title || name, sheets: sheets.length ? sheets : [D.newSheet('Sheet1')] });
       book.comments = 'Imported from ' + name + ' (' + res.formatName + ')' + (res.info ? '\n' + res.info : '');
@@ -566,7 +591,14 @@
       for (const spec of res.graphs || []) { try { if (BP.make.fromSpec(app.project, book, spec)) graphs++; } catch (e) { (res.warnings = res.warnings || []).push('A graph of the file could not be made (' + e.message + ').'); } }
       if (app.project.windows.length === 1 + graphs && app.project.name === 'Untitled') app.project.name = base;
     });
+    if (!book && mats.length) {
+      for (const m of mats) app.showWindow(m.id);
+      BP.ui.status('Imported ' + name + ': ' + mats.map(m => m.nx + ' × ' + m.ny).join(', ') + ' (' + res.formatName + ')');
+      if (res.warnings && res.warnings.length) toast(res.warnings.slice(0, 3).join(' '), 'error');
+      return mats[0];
+    }
     if (book) {
+      for (const m of mats) app.showWindow(m.id);
       app.showWindow(book.id);
       // the file's graphs come in front of their data
       const made = app.project.windows.filter(w => w.kind === 'graph').slice(-graphs);
@@ -731,7 +763,7 @@
     function render() {
       clear(tools);
       tools.append(h('button.mini', { onclick: () => app.run('matrixSet') }, icon('i-fx'), 'Size and values…'), h('button.mini', { onclick: () => app.run('matrixToXYZ') }, 'To XYZ columns'), h('span.sep'),
-        h('button.mini', { onclick: () => app.plotMatrix(m, 'heatmap') }, icon('pt-heatmap'), 'Heat map'), h('button.mini', { onclick: () => app.plotMatrix(m, 'contour') }, icon('pt-contour'), 'Contour'), h('button.mini', { onclick: () => app.plotMatrix(m, 'surface') }, icon('pt-surface'), '3D surface'),
+        h('button.mini', { onclick: () => app.plotMatrix(m, 'heatmap') }, icon('pt-heatmap'), 'Heat map'), h('button.mini', { onclick: () => app.plotMatrix(m, 'contour') }, icon('pt-contour'), 'Contour'), h('button.mini', { onclick: () => app.plotMatrix(m, 'surface') }, icon('pt-surface'), '3D surface'), h('button.mini', { onclick: () => app.plotMatrix(m, 'bar3d') }, icon('pt-column'), '3D bars'),
         h('span.lbl', m.nx + ' × ' + m.ny + (m.formula ? ' · z = ' + m.formula : '')));
       // the values (first 200 × 60)
       clear(grid);
@@ -926,7 +958,9 @@
         { head: 'Matrices' },
         { label: 'XYZ columns to a matrix…', disabled: need('book'), act: () => app.run('xyzToMatrix') },
         { label: 'Matrix size and values…', disabled: need('matrix'), act: () => app.run('matrixSet') },
-        { label: 'Matrix to XYZ columns', disabled: need('matrix'), act: () => app.run('matrixToXYZ') }] },
+        { label: 'Matrix to XYZ columns', disabled: need('matrix'), act: () => app.run('matrixToXYZ') },
+        { head: 'Pictures' },
+        { label: 'Digitize a graph image…', act: () => app.run('digitize') }] },
       { label: 'Plot', items: () => app.plotItems() },
       { label: 'Analysis', items: () => [
         { head: 'Fitting' },
@@ -949,6 +983,11 @@
         { label: 'Derivative…', act: () => app.run('derivative') },
         { label: 'Integrate (area)…', act: () => app.run('integrate') },
         { label: 'More', items: [{ label: 'Cross-correlation of two columns', act: () => app.run('correlate') }, { label: 'Convolution of two columns', act: () => app.run('convolve') }, { label: 'Autocorrelation', act: () => app.run('autocorrelation') }, { label: 'Envelope (Hilbert)', act: () => app.run('envelope') }] },
+        { head: 'Images and matrices' },
+        { label: 'Image operations (smooth, edges, threshold, rotate…)…', disabled: need('matrix'), act: () => app.run('imageOps') },
+        { label: 'Line profile…', disabled: need('matrix'), act: () => app.run('profile') },
+        { label: 'Count particles…', disabled: need('matrix'), act: () => app.run('particles') },
+        { label: 'Split colour channels', disabled: () => !(app.ctx().matrix && app.ctx().matrix.picture), act: () => app.run('splitChannels') },
         { head: 'Molecular dynamics' },
         { label: 'Free-energy profile (one CV)…', disabled: need('book'), act: () => app.run('fes1') },
         { label: 'Free-energy map (two CVs)…', disabled: need('book'), act: () => app.run('fes2') },

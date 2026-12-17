@@ -378,9 +378,20 @@
       lim[k] = [lo, hi];
       if (a.auto) { a.min = lo; a.max = hi; }
     }
+    // axis breaks: a stretch of values left out, shown as a gap with marks across the axis line
+    const brk = {};
+    for (const k of ['x', 'y', 'y2']) brk[k] = breakOf(L.axes[k], lim[k], !!cats[k]);
     // margins: tick labels and titles
     const tickFor = (k, len) => {
-      const a = L.axes[k];
+      const a = L.axes[k], b = brk[k];
+      if (b) {
+        // ticks of each side of the break, each in proportion to its length on the axis
+        const t1 = tickValues(lim[k][0], b.b0, a.scale, a.step, a.minor, Math.max(2, Math.round(len * b.at / (k === 'x' ? fs * 6 : fs * 3.2))));
+        const t2 = tickValues(b.b1, lim[k][1], a.scale, a.step, a.minor, Math.max(2, Math.round(len * (1 - b.at) / (k === 'x' ? fs * 6 : fs * 3.2))));
+        const tol = 1e-9 * Math.abs(lim[k][1] - lim[k][0]);
+        // not at the edges of the gap, where the labels of both sides would run into each other
+        return { majors: t1.majors.filter(v => v < b.b0 - tol).concat(t2.majors.filter(v => v > b.b1 + tol)), minors: t1.minors.filter(v => v < b.b0).concat(t2.minors.filter(v => v > b.b1)), step: Math.min(t1.step || Infinity, t2.step || Infinity) };
+      }
       if (a.format === 'date') return dateTicks(lim[k][0], lim[k][1], Math.max(2, Math.round(len / (fs * 7))));
       if (cats[k] && !a.step && a.scale === 'linear') return tickValues(lim[k][0], lim[k][1], 'linear', cats[k].length > 60 ? 0 : 1, 0, 10);
       return tickValues(lim[k][0], lim[k][1], a.scale, a.step, a.minor, Math.max(2, Math.round(len / (k === 'x' ? fs * 6 : fs * 3.2))));
@@ -414,6 +425,15 @@
       const A = { key: k, model: a, min: lo, max: hi, scale: a.scale, S, p0: rev ? p1 : p0, p1: rev ? p0 : p1 };
       A.toPx = v => { const t = S.f(v); return A.p0 + (t - f0) / (f1 - f0) * (A.p1 - A.p0); };
       A.fromPx = p => S.inv(f0 + (p - A.p0) / (A.p1 - A.p0) * (f1 - f0));
+      const b = brk[k];
+      if (b) {
+        // two pieces: [lo, b0] up to the gap, [b1, hi] after it; values in the break cross the gap
+        const g = Math.min(fs * 0.9, Math.abs(A.p1 - A.p0) * 0.1) * Math.sign(A.p1 - A.p0), pb = A.p0 + b.at * (A.p1 - A.p0);
+        const e0 = pb - g / 2, e1 = pb + g / 2, fb0 = S.f(b.b0), fb1 = S.f(b.b1);
+        A.toPx = v => { const t = S.f(v); return v <= b.b0 ? A.p0 + (t - f0) / (fb0 - f0) * (e0 - A.p0) : v >= b.b1 ? e1 + (t - fb1) / (f1 - fb1) * (A.p1 - e1) : e0 + (t - fb0) / (fb1 - fb0) * (e1 - e0); };
+        A.fromPx = p => { const s0 = (p - A.p0) / (e0 - A.p0), s1 = (p - e1) / (A.p1 - e1); return S.inv(s0 <= 1 ? f0 + s0 * (fb0 - f0) : s1 >= 0 ? fb1 + s1 * (f1 - fb1) : fb0 + (p - e0) / (e1 - e0) * (fb1 - fb0)); };
+        A.brk = { b0: b.b0, b1: b.b1, e0, e1 };
+      }
       return A;
     };
     const ax = mk('x', frame.x, frame.x + frame.w), ay = mk('y', frame.y + frame.h, frame.y), ay2 = mk('y2', frame.y + frame.h, frame.y);
@@ -500,6 +520,18 @@
     if (mirror('x') && showX) drawAxis('x', ax, tvX, 'far');
     if (hasY2) push(drawAxis('y2', ay2, tvY2, 'far'));
     else if (mirror('y') && showY) drawAxis('y', ay, tvY, 'far');
+    // the breaks: the axis lines cut, and two slanted marks
+    const bg = env.graph.page.bg && env.graph.page.bg !== 'none' ? env.graph.page.bg : '#ffffff';
+    for (const A of [ax, ay, hasY2 ? ay2 : null]) {
+      if (!A || !A.brk || L.axes[A.key].show === false) continue;
+      const { e0, e1 } = A.brk, s = fs * 0.32, horiz = A.key === 'x';
+      const sides = horiz ? [frame.y + frame.h].concat(frameOn || mirror('x') ? [frame.y] : []) : (A.key === 'y2' ? [frame.x + frame.w] : [frame.x].concat(frameOn || (mirror('y') && !hasY2) ? [frame.x + frame.w] : []));
+      for (const pos of sides) {
+        const st = { stroke: axColor(A.key), width: lw };
+        if (horiz) { P.rect(Math.min(e0, e1), pos - s * 1.6, Math.abs(e1 - e0), s * 3.2, { fill: bg }); for (const e of [e0, e1]) P.line(e - s * 0.6, pos + s * 1.3, e + s * 0.6, pos - s * 1.3, st); }
+        else { P.rect(pos - s * 1.6, Math.min(e0, e1), s * 3.2, Math.abs(e1 - e0), { fill: bg }); for (const e of [e0, e1]) P.line(pos - s * 1.3, e + s * 0.6, pos + s * 1.3, e - s * 0.6, st); }
+      }
+    }
     if (L.title) P.text(frame.x + frame.w / 2, box.y + pad + fs * 1.1, L.title, { size: fs * 1.15, family: fam, color: fg, anchor: 'middle', bold: !!th.boldTitles });
     // colour scale, legend, annotations
     if (colorbarW) out.colorbar = T.drawColorbar({ P, env, layer: L, frame, x: frame.x + frame.w + (hasY2 ? tickLen + y2LabW + fs * 1.5 + (L.axes.y2.title ? titleSize * 1.5 : 0) : fs * 0.9) });
@@ -510,6 +542,16 @@
     return out;
   }
   const shrink = (r, d) => ({ x: r.x + d, y: r.y + d, w: Math.max(1, r.w - 2 * d), h: Math.max(1, r.h - 2 * d) });
+  /** An axis's break { b0, b1, at } when it has one inside its range (a.breakFrom, a.breakTo; a.breakAt: where on the axis,
+   *  as a fraction from its start, 0.5 by default), else null. Not on categories or dates. */
+  function breakOf(a, lim, categorical) {
+    if (!a || categorical || a.format === 'date' || !isFinite(a.breakFrom) || !isFinite(a.breakTo) || a.breakFrom === a.breakTo || a.breakFrom === null || a.breakTo === null) return null;
+    const b0 = Math.min(a.breakFrom, a.breakTo), b1 = Math.max(a.breakFrom, a.breakTo);
+    if (!(b0 > lim[0] && b1 < lim[1])) return null;
+    const S = SCALES[a.scale] || SCALES.linear;
+    if (!S.ok(b0) || !S.ok(b1)) return null;
+    return { b0, b1, at: Math.min(0.9, Math.max(0.1, isFinite(a.breakAt) && a.breakAt !== null ? a.breakAt : 0.5)) };
+  }
 
   // ---------------------------------------------------------------- legend
   function legendEntries(env, L) {

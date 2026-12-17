@@ -34,24 +34,26 @@
     // data
     const items = plots.map(p => {
       const d = PT.resolve(env.project, p, L), st = PT.style(p, p.style.color || env.palette[L.plots.indexOf(p) % env.palette.length], env);
-      let pts = null, grid = null;
+      let pts = null, grid = null, bars = null;
       if (d && !d.error) {
         if (p.type === 'surface') { try { grid = PT.gridOf(d, st); } catch (e) { d.error = e.message; } }
+        else if (p.type === 'bar3d') bars = barsOf(d, st);
         else if (d.x && d.y && d.z) { pts = []; for (let i = 0; i < Math.min(d.x.length, d.y.length, d.z.length); i++) pts.push([d.x[i], d.y[i], d.z[i], i]); }
       }
-      return { p, d, st, pts, grid };
+      return { p, d, st, pts, grid, bars };
     });
     const ext = { x: [Infinity, -Infinity], y: [Infinity, -Infinity], z: [Infinity, -Infinity] };
     const grow = (k, v) => { if (isFinite(v)) { ext[k][0] = Math.min(ext[k][0], v); ext[k][1] = Math.max(ext[k][1], v); } };
     for (const it of items) {
       if (it.pts) for (const q of it.pts) if (isFinite(q[0]) && isFinite(q[1]) && isFinite(q[2])) { grow('x', q[0]); grow('y', q[1]); grow('z', q[2]); }
       if (it.grid) { grow('x', it.grid.x0); grow('x', it.grid.x1); grow('y', it.grid.y0); grow('y', it.grid.y1); for (const v of it.grid.z) grow('z', v); }
+      if (it.bars) for (const b of it.bars) { grow('x', b.x - b.hx); grow('x', b.x + b.hx); grow('y', b.y - b.hy); grow('y', b.y + b.hy); grow('z', b.z); grow('z', 0); }
     }
-    const tight = items.length > 0 && items.every(it => it.grid);   // surfaces fill the box exactly in x and y
+    const tight = items.length > 0 && items.every(it => it.grid || it.bars);   // surfaces and bars fill the box exactly in x and y
     const R = { x: axisRange(L.axes.x, ext.x[0], ext.x[1], tight), y: axisRange(L.axes.y, ext.y[0], ext.y[1], tight), z: axisRange(L.axes.z, ext.z[0], ext.z[1]) };
     const nu = v => (v - R.x[0]) / (R.x[1] - R.x[0]) * 2 - 1, nv = v => (v - R.y[0]) / (R.y[1] - R.y[0]) * 2 - 1, nw = v => ((v - R.z[0]) / (R.z[1] - R.z[0]) * 2 - 1) * H;
     // colour bar on the right for surfaces
-    const surf = items.find(it => it.grid);
+    const surf = items.find(it => it.grid || it.bars);
     if (surf && L.colorbar.show !== false) frame = { x: frame.x, y: frame.y, w: frame.w - fs * 5.5, h: frame.h };
     // fit the box in the frame
     const cam = camera(view, !!view.persp);
@@ -115,6 +117,7 @@
       if (!it.d || it.d.error) continue;
       const st = it.st;
       if (it.grid) drawSurface(P, it, pd, st, hits, L, cam);
+      if (it.bars) drawBars(P, it, pd, st, hits, R);
       if (it.pts) {
         const q = it.pts.filter(r => isFinite(r[0]) && isFinite(r[1]) && isFinite(r[2])).map(r => { const s = pd(r[0], r[1], r[2]); return { X: s[0], Y: s[1], depth: s[2], r }; });
         if (it.p.type === 'line3d' || (st.lineStyle !== 'none' && it.p.type !== 'scatter3d')) P.polyline(q.flatMap(s => [s.X, s.Y]), PT.lineStyle(st));
@@ -169,6 +172,44 @@
     const hs = Math.max(1, Math.round(Math.sqrt(is.length * js.length / 2500)));
     for (let b = 0; b < js.length; b += hs) for (let a = 0; a < is.length; a += hs) { const i = is[a], j = js[b], p = proj(i, j); if (isFinite(p[0])) hits.push({ x: p[0], y: p[1], i: j * g.nx + i, vx: X(i), vy: Y(j), label: 'x ' + U.fmt(X(i), 5) + ', y ' + U.fmt(Y(j), 5) + ', z ' + U.fmt(Z(i, j), 5) }); }
     void PT; void L; void cam;
+  }
+
+  /** The bars of a 3D bar plot: one per matrix cell, or per X, Y, Z point; widths a fraction (barWidth) of the spacing. */
+  function barsOf(d, st) {
+    const f = Math.min(1, Math.max(0.05, st.barWidth || 0.7)), out = [];
+    if (d.matrix) {
+      const m = d.matrix, dx = m.nx > 1 ? Math.abs(m.x1 - m.x0) / (m.nx - 1) : 1, dy = m.ny > 1 ? Math.abs(m.y1 - m.y0) / (m.ny - 1) : 1;
+      for (let j = 0; j < m.ny; j++) for (let i = 0; i < m.nx; i++) { const z = m.z[j * m.nx + i]; if (isFinite(z)) out.push({ x: BP.data.mx(m, i), y: BP.data.my(m, j), z, hx: dx * f / 2, hy: dy * f / 2, i: j * m.nx + i }); }
+      return out;
+    }
+    if (!(d.x && d.y && d.z)) return null;
+    const spacing = v => { const u = [...new Set(v.filter(isFinite))].sort((a, b) => a - b); let s = Infinity; for (let k = 1; k < u.length; k++) s = Math.min(s, u[k] - u[k - 1]); return isFinite(s) && s > 0 ? s : (u.length ? Math.max(1, Math.abs(u[u.length - 1] - u[0]) / 10) : 1); };
+    const sx = spacing(Array.from(d.x)), sy = spacing(Array.from(d.y));
+    for (let i = 0; i < Math.min(d.x.length, d.y.length, d.z.length); i++) if (isFinite(d.x[i]) && isFinite(d.y[i]) && isFinite(d.z[i])) out.push({ x: d.x[i], y: d.y[i], z: d.z[i], hx: sx * f / 2, hy: sy * f / 2, i });
+    return out;
+  }
+  /** 3D bars from the floor (or zero) to their height, coloured by height, far ones first. */
+  function drawBars(P, it, pd, st, hits, R) {
+    const U2 = BP.util, base = Math.min(R.z[1], Math.max(R.z[0], 0)), zs = it.bars.map(b => b.z), zr = st.zmin !== undefined && st.zmax !== undefined && st.zmax > st.zmin ? [st.zmin, st.zmax] : U2.extent(zs);
+    const list = it.bars.map(b => {
+      const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [b.x + sx * b.hx, b.y + sy * b.hy]);
+      const lo = c.map(q => pd(q[0], q[1], base)), hi = c.map(q => pd(q[0], q[1], b.z));
+      const faces = [{ pts: hi, shade: 1 }, { pts: lo, shade: 0.5 }];
+      for (let k = 0; k < 4; k++) faces.push({ pts: [lo[k], lo[(k + 1) % 4], hi[(k + 1) % 4], hi[k]], shade: k % 2 ? 0.68 : 0.82 });
+      faces.forEach(f => { f.depth = f.pts.reduce((s, q) => s + q[2], 0) / 4; });
+      faces.sort((a, b2) => a.depth - b2.depth);
+      return { b, faces, depth: pd(b.x, b.y, (base + b.z) / 2)[2], top: pd(b.x, b.y, b.z) };
+    });
+    list.sort((a, b2) => a.depth - b2.depth);
+    const mesh = st.mesh !== false;
+    for (const L2 of list) {
+      const col = st.colorByZ === false ? st.color : D.mapColor(st.colormap, L2.b.z, zr[0], zr[1]);
+      for (const f of L2.faces) {
+        const c = U2.mix('#000000', col, f.shade);
+        P.polyline(f.pts.flatMap(q => [q[0], q[1]]), { fill: c, stroke: mesh ? U2.mix(c, '#000000', 0.35) : c, width: mesh ? 0.35 : 0.2, join: 'round' }, true);
+      }
+      hits.push({ x: L2.top[0], y: L2.top[1], i: L2.b.i, vx: L2.b.x, vy: L2.b.y, label: 'x ' + U2.fmt(L2.b.x, 5) + ', y ' + U2.fmt(L2.b.y, 5) + ', z ' + U2.fmt(L2.b.z, 5) });
+    }
   }
 
   BP.plot3d = { draw, camera, H };

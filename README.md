@@ -34,7 +34,8 @@ and "Open with" entries.
 - Line, scatter, line + symbol, spline, step, stem, X and Y error bars, error bands, bubble, colour-mapped scatter,
   vectors, functions y = f(x); columns and bars (grouped, stacked, 100 %), floating bars, areas, pie and doughnut;
   histogram (with a fitted distribution curve), box, violin, mean ± SD/SE/CI with the points, kernel density, ECDF,
-  normal Q–Q; heat map, filled contour, **3D surface**, 3D scatter and 3D line; polar, radar and ternary.
+  normal Q–Q; heat map, filled contour, **3D surface**, 3D bars, 3D scatter and 3D line; polar, radar and ternary;
+  axis breaks.
 - Several layers: double Y axes, stacked panels sharing X, grids of panels, insets, waterfall offsets.
 - Axes: linear, log₁₀, ln, log₂, 1/x, √x and probability scales; reversed axes; tick steps and minor ticks; number
   formats (decimal, scientific, ×10ⁿ, engineering, percent, dates); grids; categorical axes.
@@ -71,10 +72,12 @@ and "Open with" entries.
   hierarchical clustering**, **ROC curves** and **Kaplan–Meier survival** with the log-rank test.
 - **Molecular dynamics**: free-energy profiles and maps from collective variables, block averaging of correlated
   series, and **WHAM** for umbrella sampling (Amber's and GROMACS/PLUMED's forms of the bias).
+- **Pictures**: PNG, TIFF (8 to 32 bits, float), BMP, JPEG, GIF and WebP open as matrices; smoothing, median, edges,
+  thresholds, background subtraction, rotations, crops, line profiles and particle counting; a **digitizer** reads
+  the points of a graph in a picture.
 - Every result goes to the **Results** log, which is saved with the project.
 
-Not there (yet): a scripting console, batch processing and analysis templates, image processing, database import,
-axis breaks, 3D bars.
+Not there (yet): a scripting console, batch processing and analysis templates, database import.
 
 ## Install
 

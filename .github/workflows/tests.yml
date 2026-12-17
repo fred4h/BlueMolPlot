@@ -43,6 +43,8 @@ jobs:
           node tests/browser_edge.js
           node tests/browser_analysis.js
           PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_analysis.js
+          node tests/browser_images.js
+          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_images.js
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4

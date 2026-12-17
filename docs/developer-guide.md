@@ -18,11 +18,12 @@ single-file build and in Node.js for the tests.
 | `stats-more.js` | `stats` (added) | PCA (Jacobi eigenvectors), k-means and hierarchical clustering, ROC, Kaplan–Meier and log-rank, repeated-measures ANOVA, Dunn's test, p-value adjustments |
 | `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt (one core, `levenberg`, for curve, global and surface fits); the model libraries; bands; peak fitting; global fits; surface fits |
 | `md.js` | `md` | Free-energy profiles and maps, Flyvbjerg–Petersen block averaging, WHAM |
+| `image.js` | `image` | PNG, TIFF (8/16/32-bit; none, LZW, Deflate, PackBits; strips or tiles) and BMP readers; the image import (File › Open makes a matrix; JPEG, GIF and WebP are decoded by the browser); matrix filters, threshold (Otsu), background, rotations, crop, resize, profiles, particles; the digitizer's calibration (4 points, rotation and skew allowed) and colour tracing |
 | `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
 | `draw.js` | `draw` | Painters for canvas, SVG, PDF and EPS (points, rich text, base-14 fonts), colour maps, palettes, symbols |
 | `graph.js` | `graph` | Graphs: model, themes, scales and ticks, layout, axes, legends, annotations, hit testing, export |
 | `plottypes.js` | `plottypes` | The 32 plot types: data resolution, ranges, drawing, colour scales; pie, polar, radar, ternary |
-| `plot3d.js` | `plot3d` | 3D layers: projection, box and grids, surfaces (painter's algorithm), scatter and lines |
+| `plot3d.js` | `plot3d` | 3D layers: projection, box and grids, surfaces and bars (painter's algorithm), scatter and lines |
 | `make.js` | `make` | From selected columns to plots (roles), multi-panel layouts, matrix and function plots; `fromSpec` turns an importer's graph description into a graph |
 | `native-bridge.js` | `native` | The desktop app's commands (open, save, write, read, clipboard, log, updates) or the browser |
 | `ui.js` | `ui` | Elements, icons, dialogs and forms, menus, context menus, toasts |
@@ -31,6 +32,7 @@ single-file build and in Node.js for the tests.
 | `props.js` | `props` | The properties panel |
 | `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs; fits that update themselves (`project.fits`, done again by `refits` after every change) |
 | `analysis-more.js` | `analysis` (added) | Dialogs of the global and surface fits, PCA, clusters, ROC, survival and the MD tools, on the building blocks `BP.analysis.helpers` |
+| `image-ui.js` | `analysis` (added), `imageUI` | Dialogs of the image operations, profiles, particles and colour channels, and the digitizer |
 | `examples.js` | `examples` | The example projects |
 | `workspace.js` | `Workspace` | The windowed workspace (MDI): frames, moving, resizing, states, stacking, cascade and tile |
 | `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`: the text layout of 0.7 to 0.9.8 and the XML layout of 1.x) to BluePlot projects |
@@ -81,12 +83,16 @@ node tests/browser_imports.js                  # opening QtiPlot and Origin proj
 node tests/browser_edge.js                     # every plot type and analysis on awkward data, long undo runs, odd files
 node tests/browser_analysis.js                 # global and surface fits, fits that update themselves, PCA, clusters, ROC,
                                                # survival, repeated measures, Dunn, the MD tools
+node tests/browser_images.js                   # pictures as matrices, image operations, profiles, particles, 3D bars, the
+                                               # digitizer reading a curve off a drawn graph
 ```
 
 The statistics, fitting and signal tests compare with values computed by SciPy and NumPy, written once by
 `tools/make_stats_reference.py`, `tools/make_signal_reference.py`, `tools/make_fit_reference.py` (global and surface
 fits, with SciPy's curve_fit), `tools/make_stats_more_reference.py` (scikit-learn and SciPy) and
-`tools/make_md_reference.py` (independent NumPy code for the free energies, blocking and WHAM) into `tests/fixtures/`. `tools/make_fixtures.py`
+`tools/make_md_reference.py` (independent NumPy code for the free energies, blocking and WHAM) into `tests/fixtures/`.
+`tools/make_image_fixtures.py` writes the small synthetic pictures of `tests/fixtures/images/` (Pillow), whose pixels follow
+formulas the image test knows. `tools/make_fixtures.py`
 writes the import fixtures (the Excel and OpenDocument files need openpyxl and LibreOffice). The graph test draws
 every plot type to SVG, PDF and EPS; with `OUT=dir` it writes them for looking at.
 

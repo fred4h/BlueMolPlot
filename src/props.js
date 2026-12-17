@@ -173,6 +173,9 @@
         L.type === 'xy' || L.type === 'polar' ? sel('Scale', Object.entries(G.SCALE_NAMES), () => a.scale, v => { a.scale = v; a.auto = true; }) : null,
         row('Ticks every', numInput(() => a.step || null, v => { a.step = v > 0 ? v : 0; }, 'Major tick step', { placeholder: 'auto' }), h('span.dim', 'minor'), numInput(() => a.minor, v => { a.minor = Math.max(0, Math.min(9, Math.round(v || 0))); }, 'Minor ticks', { step: 1, min: 0, max: 9 })),
         L.type === 'xy' ? sel('Tick marks', [['', 'As the theme'], ['out', 'Outside'], ['in', 'Inside'], ['both', 'Across'], ['none', 'None']], () => a.ticks || '', v => { a.ticks = v || null; }) : null,
+        L.type === 'xy' ? row('Break', numInput(() => (isFinite(a.breakFrom) ? a.breakFrom : null), v => { a.breakFrom = v; }, 'Break from', { placeholder: 'none', title: 'Values from here…' }), h('span.dim', 'to'),
+          numInput(() => (isFinite(a.breakTo) ? a.breakTo : null), v => { a.breakTo = v; }, 'Break to', { placeholder: 'none', title: '…to here are left out' }), h('span.dim', 'at'),
+          numInput(() => (isFinite(a.breakAt) ? Math.round(a.breakAt * 100) : null), v => { a.breakAt = v === null ? null : Math.max(10, Math.min(90, v)) / 100; }, 'Break position', { placeholder: '50', title: 'Where the break sits on the axis (%)', step: 5 })) : null,
         sel('Number format', [['auto', 'Automatic'], ['dec', 'Decimal'], ['sci', 'Scientific (1.5E3)'], ['pow10', 'Powers of ten (1.5×10³)'], ['eng', 'Engineering (1.5k)'], ['percent', 'Percent'], ['date', 'Date and time']], () => a.format, v => { a.format = v; }),
         a.format === 'dec' || a.format === 'sci' ? num('Decimals', () => a.digits, v => { a.digits = Math.max(0, Math.min(10, Math.round(v || 0))); }, { step: 1, min: 0, max: 10 }) : null,
         row('Grid', inlineChk('Major', () => (a.grid === null || a.grid === undefined ? G.themeOf(view.graph).grid : a.grid), v => { a.grid = v; }), inlineChk('Minor', () => a.minorGrid, v => { a.minorGrid = v; })),
@@ -227,7 +230,7 @@
     if (L.type === 'xy' && !['heatmap', 'contour'].includes(p.type)) out.appendChild(sel('Axis', [['y', 'Left Y'], ['y2', 'Right Y']], () => p.axis || 'y', v => { p.axis = v; if (v === 'y2') L.axes.y2.show = true; }));
     const hasLine = ['line', 'linesymbol', 'spline', 'step', 'function', 'scatter', 'area', 'band', 'kde', 'ecdf', 'line3d', 'polar', 'radar', 'ternary'].includes(p.type);
     const hasSym = ['scatter', 'linesymbol', 'line', 'spline', 'step', 'stem', 'bubble', 'cscatter', 'qq', 'scatter3d', 'line3d', 'polar', 'radar', 'ternary', 'interval', 'box', 'violin'].includes(p.type);
-    if (!['pie', 'doughnut', 'heatmap', 'contour', 'surface'].includes(p.type)) out.appendChild(color('Colour', () => st.color || '', v => S('color', v), autoColor));
+    if (!['pie', 'doughnut', 'heatmap', 'contour', 'surface', 'bar3d'].includes(p.type)) out.appendChild(color('Colour', () => st.color || '', v => S('color', v), autoColor));
     if (hasLine) {
       out.append(
         row('Line', h('select', { onchange: e => commit('Line style', () => S('lineStyle', e.target.value)) }, ['solid', 'dash', 'dot', 'dashdot', 'longdash', 'shortdash', 'none'].map(v => h('option', { value: v, selected: eff.lineStyle === v }, v === 'none' ? 'no line' : v))),
@@ -275,6 +278,8 @@
         row('Draw', inlineChk('Filled', () => eff.contourFill !== false, v => S('contourFill', v ? '' : false)), inlineChk('Lines', () => eff.contourLines !== false, v => S('contourLines', v ? '' : false))),
         color('Line colour', () => st.lineColor || '', v => S('lineColor', v), '#000000'));
       if (p.type === 'heatmap') out.appendChild(row('Cells', inlineChk('Smooth', () => st.smooth, v => S('smooth', v || '')), inlineChk('Steps', () => st.levelsDiscrete, v => S('levelsDiscrete', v || '')), numInput(() => eff.levels, v => S('levels', v > 1 ? Math.round(v) : ''), 'Steps', { step: 1, min: 2, title: 'Number of colour steps' })));
+      if (p.type === 'heatmap' && p.data.matrix && (D.win(app.project, p.data.matrix) || {}).picture) out.append(row('Picture', inlineChk('Its own colours', () => st.trueColor !== false, v => S('trueColor', v ? '' : false))));
+      if (p.type === 'bar3d') out.append(num('Bar width', () => eff.barWidth, v => S('barWidth', v === null ? '' : Math.max(0.05, Math.min(1, v))), { step: 0.05, min: 0.05, max: 1, title: 'Fraction of the spacing of the bars' }), row('Bars', inlineChk('Edges', () => eff.mesh !== false, v => S('mesh', v ? '' : false))));
       if (p.type === 'surface') out.append(row('Surface', inlineChk('Mesh', () => eff.mesh !== false, v => S('mesh', v ? '' : false)), inlineChk('Shading', () => st.shade !== false, v => S('shade', v ? '' : false))), num('Resolution', () => st.resolution || 64, v => S('resolution', v > 4 ? Math.min(200, Math.round(v)) : ''), { step: 1, title: 'Largest number of cells along a side' }));
       if (d.x && d.y && d.z && (MAP_FAMILY.includes(p.type) || p.type === 'surface')) out.append(num('Grid points', () => st.gridN || null, v => S('gridN', v > 4 ? Math.min(400, Math.round(v)) : ''), { placeholder: 'auto', step: 1, title: 'For scattered X, Y, Z: points per side of the interpolated grid' }),
         sel('Gridding', [['plane', 'Local plane fits'], ['idw', 'Inverse-distance (Shepard)']], () => st.gridMethod || 'plane', v => S('gridMethod', v === 'plane' ? '' : v)));
@@ -353,7 +358,7 @@
       row('X from … to', numInput(() => m.x0, v => { if (v !== null) m.x0 = v; }, 'X start'), numInput(() => m.x1, v => { if (v !== null) m.x1 = v; }, 'X end')),
       row('Y from … to', numInput(() => m.y0, v => { if (v !== null) m.y0 = v; }, 'Y start'), numInput(() => m.y1, v => { if (v !== null) m.y1 = v; }, 'Y end')),
       h('div.pbtns', btn('Set size and values…', () => app.run('matrixSet')), btn('To XYZ columns', () => app.run('matrixToXYZ'))),
-      h('div.pbtns', btn('Heat map', () => app.plotMatrix(m, 'heatmap')), btn('Contour', () => app.plotMatrix(m, 'contour')), btn('3D surface', () => app.plotMatrix(m, 'surface'))))];
+      h('div.pbtns', btn('Heat map', () => app.plotMatrix(m, 'heatmap')), btn('Contour', () => app.plotMatrix(m, 'contour')), btn('3D surface', () => app.plotMatrix(m, 'surface')), btn('3D bars', () => app.plotMatrix(m, 'bar3d'))))];
   }
 
   function render(container, view, a) {

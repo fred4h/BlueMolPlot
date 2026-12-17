@@ -19,8 +19,9 @@ and "Open with" entries.
 - A **windowed workspace** like Origin's and QtiPlot's (not tabs): worksheets, graphs and matrices side by side, moved
   and resized freely, minimized, maximized, cascaded or tiled; their places are saved with the project.
 - **Opens QtiPlot and Origin projects**: QtiPlot `.qti` and `.qti.gz` with tables, matrices, notes, folders and graphs;
-  Origin `.opj` (Origin 4 to 2022b) with workbooks, matrices, notes, folders and graphs; Origin `.opju` (2018 and
-  later) with its workbooks, matrices and graphs. What could not be brought over is listed in the Results.
+  Origin `.opj` (Origin 4 to 2022b) and `.opju` (2018 and later) with workbooks, matrices, notes, folders and graphs;
+  Origin column formulas that BluePlot can compute become kept formulas. What could not be brought over is listed in
+  the Results.
 - Columns with a **role** (X, Y, Z, X error, Y error, label), long name, units and comments, like Origin.
 - **Column formulas** (`B = (A - mean(A)) / sd(A)`), kept and recalculated when the data change; series and random
   numbers; sort, filter, transpose, stack and unstack; statistics on rows; normalisation.
@@ -75,10 +76,11 @@ and "Open with" entries.
 - **Pictures**: PNG, TIFF (8 to 32 bits, float), BMP, JPEG, GIF and WebP open as matrices; smoothing, median, edges,
   thresholds, background subtraction, rotations, crops, line profiles and particle counting; a **digitizer** reads
   the points of a graph in a picture.
+- **Analysis templates** (a workbook with its fits, formulas and graphs, saved as `.bpt`) and **batch processing**:
+  one template run on many data files, with a summary worksheet of the fit parameters and statistics.
 - Every result goes to the **Results** log, which is saved with the project.
 
-Not there (yet): a scripting console, batch processing and analysis templates, connections to database servers
-(SQLite files open).
+Not there (yet): a scripting console, connections to database servers (SQLite files open).
 
 ## Install
 

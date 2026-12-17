@@ -56,4 +56,16 @@ const save = (name, svg) => { if (OUT) fs.writeFileSync(path.join(OUT, name + '.
   save('bars3d_xyz', r2.svg);
   check('bar3d: from X, Y, Z columns, negative bars down from zero', g2.layers[0].type === '3d' && r2.info.layers[0].plots[0].points.length === 6 && g2.layers[0].axes.z.min < 0, g2.layers[0].axes.z);
 }
+// an axis title with a size of its own
+{
+  const b = D.newBook(p, { name: 'Sizes', ncols: 0 }), s = b.sheets[0];
+  const cx = D.addColumn(s, { role: 'X', data: [1, 2, 3] }), cy = D.addColumn(s, { data: [2, 4, 3] });
+  const g = M.plotColumns(p, { book: b.id, sheet: s.id, cols: [cx.id, cy.id] }, 'line');
+  g.layers[0].axes.x.title = 'Wide title'; g.layers[0].axes.y.title = 'Plain title';
+  const before = render(g).info.layers[0].frame;
+  g.layers[0].axes.x.titleSize = 24;
+  const r = render(g), sz = t => { const m = new RegExp('font-size="([\\d.]+)"[^>]*>(?:<tspan[^>]*>)?' + t).exec(r.svg); return m ? +m[1] : NaN; };
+  check('axis title size: drawn at its own size', Math.abs(sz('Wide title') - 24) < 0.5 && Math.abs(sz('Plain title') - p.windows.find(w => w.id === g.id).page.fontSize * 1.05) < 0.5, [sz('Wide title'), sz('Plain title')]);
+  check('axis title size: the frame makes room for it', r.info.layers[0].frame.h < before.h - 5, [before.h, r.info.layers[0].frame.h]);
+}
 done('graph (breaks, 3D bars)');

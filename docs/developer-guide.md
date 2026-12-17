@@ -22,6 +22,7 @@ single-file build and in Node.js for the tests.
 | `hdf5.js` | `hdf5` | HDF5 reader: superblocks 0–3, object headers v1 and v2, symbol-table groups, compact and dense links (fractal heaps, v2 B-trees), attributes, contiguous/compact/chunked data (v1 B-trees, single chunk, implicit, fixed array, v2 B-tree indexes), deflate, shuffle, Fletcher-32, LZF; numbers, strings, compounds, enums, arrays, variable-length data, references |
 | `arrays.js` | `arrays` | MATLAB (v4, v5/v7, v7.3 through `hdf5`), netCDF (classic, 64-bit offset, CDF-5; netCDF-4 through `hdf5`, with dimension scales) and HDF5 imports; `toTables` turns arrays into worksheets and matrices (vectors grouped by length, N × few → columns, slices of the two longest dimensions → matrices) |
 | `sqlite.js` | `sqlite` | SQLite file reader: table and index b-trees, overflow pages, WITHOUT ROWID tables, CREATE TABLE parsing for names and the rowid alias |
+| `batch.js` | `batch` | Analysis templates (`templateOf`: a workbook with the graphs that plot it and the fits kept on its data; `instantiate` copies one with new ids, references remapped) and batch processing (`run`: import each file, fill the input columns, recalculate formulas and fits, gather `last` fit results into a summary); the dialogs |
 | `image.js` | `image` | PNG, TIFF (8/16/32-bit; none, LZW, Deflate, PackBits; strips or tiles) and BMP readers; the image import (File › Open makes a matrix; JPEG, GIF and WebP are decoded by the browser); matrix filters, threshold (Otsu), background, rotations, crop, resize, profiles, particles; the digitizer's calibration (4 points, rotation and skew allowed) and colour tracing |
 | `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
 | `draw.js` | `draw` | Painters for canvas, SVG, PDF and EPS (points, rich text, base-14 fonts), colour maps, palettes, symbols |
@@ -69,6 +70,16 @@ offsets and codes; no code is shared, so BluePlot stays MIT-licensed) and, for `
   records keep the `.opj` fields at the `.opj` offsets (window headers, layers, annotations of 159 bytes, curves and
   columns of 519 bytes, the three axis lists of each graph layer), between entries BluePlot skips (property lists,
   previews); `readOpjuWindows` recognises them by what they hold and drops a graph in which nothing was found.
+  Notes follow the windows (a header record of the results log's length with the place at 0, the name and the text as
+  varint-sized entries ending in "\n"), then the project tree: per folder a 32-byte header record (byte 2 is 1 for the
+  active folder), 0 and the name in a plain block, a record ended by "\n", the properties, two short entries, the
+  number of windows as a zigzag varint (2 n), each window as 0, an 8-byte record (type, number in the file's order)
+  and 0, then the number of subfolders (2 n) and the subfolders. The tree is used only when it lists every window
+  once.
+- Text sizes: byte 4 of an annotation's second record (points on Origin's page); the tick labels' size is the 16-bit
+  value at 0x15 of the axis's tick record.
+- Column formulas are converted (`originFormula`: `wcol(n)`, one-argument `min`/`max`, `nint`, `int`, `total`,
+  `stddev`) and kept only when recomputing them on a copy of the sheet gives Origin's values (`keepFormulas`).
 
 `tests/test_origin.js` writes its own small `.opj` and `.opju` files record by record (with an FPC encoder), so the
 tests need no third-party projects; those files are also the fixtures of `tests/browser_imports.js`.
@@ -87,6 +98,7 @@ node tests/browser_imports.js                  # opening QtiPlot and Origin proj
 node tests/browser_edge.js                     # every plot type and analysis on awkward data, long undo runs, odd files
 node tests/browser_analysis.js                 # global and surface fits, fits that update themselves, PCA, clusters, ROC,
                                                # survival, repeated measures, Dunn, the MD tools
+node tests/browser_batch.js                    # analysis templates and batch processing (summary values, copies, undo)
 node tests/browser_images.js                   # pictures as matrices, image operations, profiles, particles, 3D bars, the
                                                # digitizer reading a curve off a drawn graph
 ```

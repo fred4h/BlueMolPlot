@@ -264,7 +264,7 @@
       if (recipe && recipe.src.y) {
         app.project.fits = Array.isArray(app.project.fits) ? app.project.fits : [];
         const id = U.uid('fit');
-        app.project.fits.push(Object.assign({ id, name: res.name, label: cv.name, out: outputs, hash: dataHash(recipe) }, recipe));
+        app.project.fits.push(Object.assign({ id, name: res.name, label: cv.name, out: outputs, hash: dataHash(recipe), last: lastOf(res) }, recipe));
         app.project.log[app.project.log.length - 1].fitId = id;
       }
       if (graph) app.showWindow(graph.id);
@@ -272,6 +272,11 @@
   }
 
   // ---------------------------------------------------------------- fits that update themselves
+  /** What a fit gave, kept with its recipe (for batch processing): parameters with errors, R², points. */
+  function lastOf(res) {
+    const fin = v => (typeof v === 'number' && isFinite(v) ? v : null);
+    return { params: F.paramTable(res).map(p => ({ name: p.name, value: fin(p.value), se: p.fixed ? null : fin(p.se) })), r2: fin(res.r2), adjR2: fin(res.adjR2), n: res.n };
+  }
   /** A hash of the numbers a fit recipe reads (FNV-1a over the bits of the values), to see when they change. */
   function dataHash(recipe) {
     let h = 2166136261 >>> 0;
@@ -294,7 +299,7 @@
       r.hash = hsh;
       let blocks;
       try { blocks = r.kind === 'global' ? BP.analysis.refitGlobal(app, r) : refitCurve(r); }
-      catch (e) { blocks = [txt('The fit could not be done again with the changed data: ' + (e.message || e) + '. Its curve and values are those of the last fit.', 'warn')]; }
+      catch (e) { r.last = { error: e.message || String(e) }; blocks = [txt('The fit could not be done again with the changed data: ' + (e.message || e) + '. Its curve and values are those of the last fit.', 'warn')]; }
       const last = app.project.log[app.project.log.length - 1], entry = { time: new Date().toISOString(), title: 'Fit updated: ' + r.name, source: r.label, blocks, fitId: r.id };
       if (last && last.fitId === r.id && /^Fit updated/.test(last.title)) app.project.log[app.project.log.length - 1] = entry;
       else app.project.log.push(entry);
@@ -304,6 +309,7 @@
     const yCol = D.colOf(app.project, r.src.y), xCol = r.src.x ? D.colOf(app.project, r.src.x) : null, eCol = r.src.e ? D.colOf(app.project, r.src.e) : null;
     const d = xyOf({ yCol, xCol, eCol }, r.src.range), res = runCurveFit(r.method, d);
     updateFitOutputs(r.out, res, d, yCol, xCol);
+    r.last = lastOf(res);
     return fitBlocks(res, r.label);
   }
   /** Put a new fit result into the outputs made for the first fit: the curve, the bands and the columns. */
@@ -948,6 +954,6 @@
   /** The building blocks of the dialogs, for the dialogs of other files (analysis-more.js): they act on the app given to
    *  the last run(). */
   const helpers = { sheetCtx, numCols, curves, xyOf, sheetOfCol, newBook, addCols, refOf, refOfCol, addPlot, kv, table, txt, conclude, log, previewSvg, setSvg, groupsOf, label, fitBlocks, applyFit,
-    curveField, rangeFields, rangeOf, dataHash, updateFitOutputs, app: () => app };
+    curveField, rangeFields, rangeOf, dataHash, updateFitOutputs, lastOf, app: () => app };
   BP.analysis = { run, ACTIONS, helpers, refits, extend: actions => Object.assign(ACTIONS, actions), setColumnValues: (a, book, sheet, col) => { app = a; return setColumnValues(book, sheet, col); }, curves: a => { app = a; return curves(); } };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

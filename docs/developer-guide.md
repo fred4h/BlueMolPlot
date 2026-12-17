@@ -15,7 +15,9 @@ single-file build and in Node.js for the tests.
 | `data.js` | `data` | The project model: workbooks, sheets, columns, matrices, notes, folders; recalculation, sorting, filtering, reshaping; saving and reading projects |
 | `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML); an import may also describe graphs (`graphs`: spreadsheet charts, the plot of an `.xvg`) |
 | `stats.js` | `stats` | Distributions, descriptive statistics, least squares (Householder QR), hypothesis tests, ANOVA, correlation |
-| `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt; the model library; bands; peak fitting |
+| `stats-more.js` | `stats` (added) | PCA (Jacobi eigenvectors), k-means and hierarchical clustering, ROC, Kaplan–Meier and log-rank, repeated-measures ANOVA, Dunn's test, p-value adjustments |
+| `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt (one core, `levenberg`, for curve, global and surface fits); the model libraries; bands; peak fitting; global fits; surface fits |
+| `md.js` | `md` | Free-energy profiles and maps, Flyvbjerg–Petersen block averaging, WHAM |
 | `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
 | `draw.js` | `draw` | Painters for canvas, SVG, PDF and EPS (points, rich text, base-14 fonts), colour maps, palettes, symbols |
 | `graph.js` | `graph` | Graphs: model, themes, scales and ticks, layout, axes, legends, annotations, hit testing, export |
@@ -27,7 +29,8 @@ single-file build and in Node.js for the tests.
 | `sheet-view.js` | `SheetView` | The worksheet grid (virtual rows and columns, editing, selection, clipboard) |
 | `graph-view.js` | `GraphView` | The graph window (zoom, tools, selection, dragging, 3D rotation) |
 | `props.js` | `props` | The properties panel |
-| `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs |
+| `analysis-ui.js` | `analysis` | The analysis and statistics dialogs and their outputs; fits that update themselves (`project.fits`, done again by `refits` after every change) |
+| `analysis-more.js` | `analysis` (added) | Dialogs of the global and surface fits, PCA, clusters, ROC, survival and the MD tools, on the building blocks `BP.analysis.helpers` |
 | `examples.js` | `examples` | The example projects |
 | `workspace.js` | `Workspace` | The windowed workspace (MDI): frames, moving, resizing, states, stacking, cascade and tile |
 | `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`: the text layout of 0.7 to 0.9.8 and the XML layout of 1.x) to BluePlot projects |
@@ -67,7 +70,7 @@ tests need no third-party projects; those files are also the fixtures of `tests/
 ## Tests
 
 ```bash
-for t in tests/test_*.js; do node "$t"; done   # formula, data, io, stats, fit, signal, graph, qtiplot, origin
+for t in tests/test_*.js; do node "$t"; done   # formula, data, io, stats (and more), fit (global, surface), signal, md, graph, qtiplot, origin
 node tests/browser_test.js                     # the interface in Chromium (Playwright); OUT=dir for screenshots
 node tests/browser_more.js                     # every menu action, dialog, plot type and export once; VERBOSE=1 to trace
 PAGE=file://$PWD/dist/BluePlot.html node tests/browser_test.js   # the same on the single-file build
@@ -76,10 +79,14 @@ node tests/browser_tauri_bridge_test.js        # the desktop side of the page wi
 node tests/browser_windows.js                  # the windowed workspace: move, resize, states, Window menu, places saved
 node tests/browser_imports.js                  # opening QtiPlot and Origin projects through File › Open
 node tests/browser_edge.js                     # every plot type and analysis on awkward data, long undo runs, odd files
+node tests/browser_analysis.js                 # global and surface fits, fits that update themselves, PCA, clusters, ROC,
+                                               # survival, repeated measures, Dunn, the MD tools
 ```
 
 The statistics, fitting and signal tests compare with values computed by SciPy and NumPy, written once by
-`tools/make_stats_reference.py` and `tools/make_signal_reference.py` into `tests/fixtures/`. `tools/make_fixtures.py`
+`tools/make_stats_reference.py`, `tools/make_signal_reference.py`, `tools/make_fit_reference.py` (global and surface
+fits, with SciPy's curve_fit), `tools/make_stats_more_reference.py` (scikit-learn and SciPy) and
+`tools/make_md_reference.py` (independent NumPy code for the free energies, blocking and WHAM) into `tests/fixtures/`. `tools/make_fixtures.py`
 writes the import fixtures (the Excel and OpenDocument files need openpyxl and LibreOffice). The graph test draws
 every plot type to SVG, PDF and EPS; with `OUT=dir` it writes them for looking at.
 

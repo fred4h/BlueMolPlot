@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Global fits: one model fitted to several datasets at once, with shared parameters, a table of each dataset's values,
+  and bands for each curve.
+- Surface fits z = f(x, y) of matrices and XYZ columns: planes, quadratic surfaces, Gaussian (also rotated) and
+  Lorentzian peaks, exponential decays, or your own formula; fitted and residual matrices.
+- Fits are done again when their data change ("Fit again when the data change"; Analysis › Fits that update
+  themselves).
+- Statistics: principal components (scree plot, biplot), k-means and hierarchical clustering (dendrogram), ROC curves
+  (AUC, Youden's threshold), Kaplan–Meier survival with the log-rank test, repeated-measures ANOVA with sphericity
+  corrections, Dunn's test after Kruskal–Wallis.
+- Molecular dynamics: free-energy profiles and maps, block averaging, WHAM for umbrella sampling.
+
 - QtiPlot 1.x projects in the XML layout (QtiPlot 1.2): tables, column statistics (computed again on opening),
   graphs with their curves, colours, axis ranges and titles, grids and legends, hidden and active windows.
 - Charts of Excel (`.xlsx`) and OpenDocument (`.ods`) spreadsheets open as graphs of the imported data.

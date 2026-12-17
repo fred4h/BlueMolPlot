@@ -118,7 +118,7 @@
   /** Run fn as one undoable change. opts.snapshotBefore: a snapshot taken before (for drags). */
   app.commit = (label, fn, opts) => {
     const snap = opts && opts.snapshotBefore !== undefined ? opts.snapshotBefore : app.snapshot();
-    try { fn(); }
+    try { fn(); if (BP.analysis && BP.analysis.refits) BP.analysis.refits(app); }   // fits kept with the project follow their data
     catch (e) { report(e); restore(snap, true); toast(e.message || String(e), 'error'); return false; }
     app.undoStack.push({ label, snap });
     let total = 0;
@@ -935,6 +935,9 @@
         { label: 'Nonlinear curve fit…', act: () => app.run('fitNonlinear') },
         { label: 'Fit my own formula…', act: () => app.run('fitUser') },
         { label: 'Multiple linear regression…', disabled: need('book'), act: () => app.run('fitMLR') },
+        { label: 'Global fit (shared parameters)…', act: () => app.run('globalFit') },
+        { label: 'Surface fit z = f(x, y)…', disabled: () => !(app.ctx().sheet || app.ctx().matrix), act: () => app.run('surfaceFit') },
+        { label: 'Fits that update themselves…', act: () => app.run('fitsList') },
         { head: 'Peaks and baselines' },
         { label: 'Find peaks (and fit them)…', act: () => app.run('peaks') },
         { label: 'Baseline…', act: () => app.run('baseline') },
@@ -945,7 +948,12 @@
         { label: 'Interpolate or resample…', act: () => app.run('interpolate') },
         { label: 'Derivative…', act: () => app.run('derivative') },
         { label: 'Integrate (area)…', act: () => app.run('integrate') },
-        { label: 'More', items: [{ label: 'Cross-correlation of two columns', act: () => app.run('correlate') }, { label: 'Convolution of two columns', act: () => app.run('convolve') }, { label: 'Autocorrelation', act: () => app.run('autocorrelation') }, { label: 'Envelope (Hilbert)', act: () => app.run('envelope') }] }] },
+        { label: 'More', items: [{ label: 'Cross-correlation of two columns', act: () => app.run('correlate') }, { label: 'Convolution of two columns', act: () => app.run('convolve') }, { label: 'Autocorrelation', act: () => app.run('autocorrelation') }, { label: 'Envelope (Hilbert)', act: () => app.run('envelope') }] },
+        { head: 'Molecular dynamics' },
+        { label: 'Free-energy profile (one CV)…', disabled: need('book'), act: () => app.run('fes1') },
+        { label: 'Free-energy map (two CVs)…', disabled: need('book'), act: () => app.run('fes2') },
+        { label: 'Block averaging (error of the mean)…', disabled: need('book'), act: () => app.run('blockAverage') },
+        { label: 'WHAM (umbrella sampling)…', disabled: need('book'), act: () => app.run('wham') }] },
       { label: 'Statistics', items: () => [
         { label: 'Descriptive statistics', icon: 'i-stats', disabled: need('book'), act: () => app.run('statsColumns') },
         { label: 'Statistics on rows…', disabled: need('book'), act: () => app.run('statsRows') },
@@ -954,11 +962,16 @@
         { label: 'Fit a distribution…', disabled: need('book'), act: () => app.run('distFit') },
         { sep: true },
         { label: 't-tests…', disabled: need('book'), act: () => app.run('ttest') },
-        { label: 'ANOVA (one-way, two-way)…', disabled: need('book'), act: () => app.run('anova') },
+        { label: 'ANOVA (one-way, repeated measures, two-way)…', disabled: need('book'), act: () => app.run('anova') },
         { label: 'Nonparametric tests…', disabled: need('book'), act: () => app.run('nonparametric') },
         { label: 'Correlation…', disabled: need('book'), act: () => app.run('correlation') },
         { label: 'Chi-square test', disabled: need('book'), act: () => app.run('chiSquare') },
-        { label: "Grubbs' outlier test", disabled: need('book'), act: () => app.run('grubbs') }] },
+        { label: "Grubbs' outlier test", disabled: need('book'), act: () => app.run('grubbs') },
+        { sep: true },
+        { label: 'Principal components (PCA)…', disabled: need('book'), act: () => app.run('pca') },
+        { label: 'Cluster analysis…', disabled: need('book'), act: () => app.run('cluster') },
+        { label: 'ROC curve…', disabled: need('book'), act: () => app.run('roc') },
+        { label: 'Survival (Kaplan–Meier)…', disabled: need('book'), act: () => app.run('survival') }] },
       { label: 'View', items: () => [
         { label: 'Light interface', checked: () => app.prefs.theme === 'light', act: () => { app.prefs.theme = app.prefs.theme === 'light' ? 'dark' : 'light'; app.savePrefs(); applyTheme(); } },
         { label: 'Properties panel', checked: () => app.prefs.showProps !== false, act: () => toggleProps() },

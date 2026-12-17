@@ -60,15 +60,21 @@ and "Open with" entries.
   with windows, FFT filters (low, high, band-pass, band-stop), baselines (asymmetric least squares, iterative
   polynomial, anchor points), derivatives, integrals and areas, interpolation (linear, cubic spline, Akima, PCHIP),
   resampling, correlation, convolution, autocorrelation and envelopes.
+- **Global fits** (one model on several datasets, with shared parameters), **surface fits** z = f(x, y) of matrices
+  and XYZ columns, and fits that are **done again when their data change**.
 - **Statistics**: descriptive statistics, frequency counts, normality tests (Shapiro–Wilk, Lilliefors,
   Anderson–Darling, D'Agostino–Pearson), distribution fitting, t-tests (one sample, two samples Student or Welch,
   paired; one- or two-sided), one-way ANOVA with Tukey and Bonferroni comparisons, Levene/Brown–Forsythe and
-  Welch's ANOVA, two-way ANOVA (type III, interaction), Mann–Whitney, Wilcoxon, sign test, Kruskal–Wallis, Friedman,
-  Pearson, Spearman and Kendall correlation matrices, chi-square tests and Grubbs' outlier test.
+  Welch's ANOVA, repeated-measures ANOVA (Mauchly, Greenhouse–Geisser, Huynh–Feldt), two-way ANOVA (type III,
+  interaction), Mann–Whitney, Wilcoxon, sign test, Kruskal–Wallis with Dunn's test, Friedman, Pearson, Spearman and
+  Kendall correlation matrices, chi-square tests and Grubbs' outlier test; **principal components**, **k-means and
+  hierarchical clustering**, **ROC curves** and **Kaplan–Meier survival** with the log-rank test.
+- **Molecular dynamics**: free-energy profiles and maps from collective variables, block averaging of correlated
+  series, and **WHAM** for umbrella sampling (Amber's and GROMACS/PLUMED's forms of the bias).
 - Every result goes to the **Results** log, which is saved with the project.
 
 Not there (yet): a scripting console, batch processing and analysis templates, image processing, database import,
-axis breaks, 3D bars, surface fitting, PCA and other multivariate methods, ROC and survival analysis.
+axis breaks, 3D bars.
 
 ## Install
 

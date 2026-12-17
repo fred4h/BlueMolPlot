@@ -1,6 +1,6 @@
 [package]
 name = "blueplot"
-version = "0.1.0"
+version = "0.2.0"
 description = "BluePlot: worksheets, scientific graphs, curve fitting and statistics"
 authors = ["Frederico Henrique Do. C. R. Ferreira"]
 license = "MIT"

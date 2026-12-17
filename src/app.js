@@ -2,7 +2,7 @@
  * shortcuts, undo, opening, importing, saving and exporting, the results log, and the matrix and notes windows. */
 (function (BP) {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   BP.version = VERSION;
   const { $, h, icon, clear, toast, dialog, form } = BP.ui, D = BP.data, G = BP.graph, U = BP.util;
   const PREFS_KEY = 'blueplot.prefs', AUTOSAVE_KEY = 'blueplot.autosave';

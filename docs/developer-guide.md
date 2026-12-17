@@ -18,6 +18,10 @@ single-file build and in Node.js for the tests.
 | `stats-more.js` | `stats` (added) | PCA (Jacobi eigenvectors), k-means and hierarchical clustering, ROC, Kaplan–Meier and log-rank, repeated-measures ANOVA, Dunn's test, p-value adjustments |
 | `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt (one core, `levenberg`, for curve, global and surface fits); the model libraries; bands; peak fitting; global fits; surface fits |
 | `md.js` | `md` | Free-energy profiles and maps, Flyvbjerg–Petersen block averaging, WHAM |
+| `xls.js` | `xls` | OLE2 compound files ([MS-CFB]) and Excel 5–2003 workbooks ([MS-XLS], BIFF5 and BIFF8): shared strings across CONTINUE records, RK numbers, cached formula results, dates by number format |
+| `hdf5.js` | `hdf5` | HDF5 reader: superblocks 0–3, object headers v1 and v2, symbol-table groups, compact and dense links (fractal heaps, v2 B-trees), attributes, contiguous/compact/chunked data (v1 B-trees, single chunk, implicit, fixed array, v2 B-tree indexes), deflate, shuffle, Fletcher-32, LZF; numbers, strings, compounds, enums, arrays, variable-length data, references |
+| `arrays.js` | `arrays` | MATLAB (v4, v5/v7, v7.3 through `hdf5`), netCDF (classic, 64-bit offset, CDF-5; netCDF-4 through `hdf5`, with dimension scales) and HDF5 imports; `toTables` turns arrays into worksheets and matrices (vectors grouped by length, N × few → columns, slices of the two longest dimensions → matrices) |
+| `sqlite.js` | `sqlite` | SQLite file reader: table and index b-trees, overflow pages, WITHOUT ROWID tables, CREATE TABLE parsing for names and the rowid alias |
 | `image.js` | `image` | PNG, TIFF (8/16/32-bit; none, LZW, Deflate, PackBits; strips or tiles) and BMP readers; the image import (File › Open makes a matrix; JPEG, GIF and WebP are decoded by the browser); matrix filters, threshold (Otsu), background, rotations, crop, resize, profiles, particles; the digitizer's calibration (4 points, rotation and skew allowed) and colour tracing |
 | `signal.js` | `signal` | FFT (radix 2 and Bluestein), spectra, filters, smoothing, calculus, interpolation, baselines, peaks |
 | `draw.js` | `draw` | Painters for canvas, SVG, PDF and EPS (points, rich text, base-14 fonts), colour maps, palettes, symbols |
@@ -72,14 +76,14 @@ tests need no third-party projects; those files are also the fixtures of `tests/
 ## Tests
 
 ```bash
-for t in tests/test_*.js; do node "$t"; done   # formula, data, io, stats (and more), fit (global, surface), signal, md, graph, qtiplot, origin
+for t in tests/test_*.js; do node "$t"; done   # formula, data, io, imports (xls, mat, nc, h5, sqlite), stats (and more), fit, signal, md, graph, qtiplot, origin
 node tests/browser_test.js                     # the interface in Chromium (Playwright); OUT=dir for screenshots
 node tests/browser_more.js                     # every menu action, dialog, plot type and export once; VERBOSE=1 to trace
 PAGE=file://$PWD/dist/BluePlot.html node tests/browser_test.js   # the same on the single-file build
 node tests/browser_tauri_bridge_test.js        # the desktop side of the page with a stand-in for Tauri: documents,
                                                # dialogs, saving, the updater (every case) and the self-test script
 node tests/browser_windows.js                  # the windowed workspace: move, resize, states, Window menu, places saved
-node tests/browser_imports.js                  # opening QtiPlot and Origin projects through File › Open
+node tests/browser_imports.js                  # opening QtiPlot and Origin projects, and .xls, .mat, .nc, .h5, .sqlite, through File › Open
 node tests/browser_edge.js                     # every plot type and analysis on awkward data, long undo runs, odd files
 node tests/browser_analysis.js                 # global and surface fits, fits that update themselves, PCA, clusters, ROC,
                                                # survival, repeated measures, Dunn, the MD tools
@@ -92,7 +96,10 @@ The statistics, fitting and signal tests compare with values computed by SciPy a
 fits, with SciPy's curve_fit), `tools/make_stats_more_reference.py` (scikit-learn and SciPy) and
 `tools/make_md_reference.py` (independent NumPy code for the free energies, blocking and WHAM) into `tests/fixtures/`.
 `tools/make_image_fixtures.py` writes the small synthetic pictures of `tests/fixtures/images/` (Pillow), whose pixels follow
-formulas the image test knows. `tools/make_fixtures.py`
+formulas the image test knows. `tools/make_import_fixtures.py` writes `tests/fixtures/imports/` with the programs that
+own those formats — LibreOffice (`.xls`), SQLite, SciPy (MATLAB v4/v5/v7, netCDF classic), libhdf5 through ctypes (HDF5
+in the old and latest layouts, a netCDF-4 file with dimension scales) and matio (MATLAB 7.3) — plus an Excel 95
+workbook written record by record (LibreOffice reads it back). `tools/make_fixtures.py`
 writes the import fixtures (the Excel and OpenDocument files need openpyxl and LibreOffice). The graph test draws
 every plot type to SVG, PDF and EPS; with `OUT=dir` it writes them for looking at.
 

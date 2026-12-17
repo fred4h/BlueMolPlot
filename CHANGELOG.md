@@ -19,6 +19,8 @@
   subtraction, rotations, flips, crop and resize; line profiles, particle counting and colour channels.
 - A digitizer reads the points of a graph in a picture (clicked or traced by colour), with log axes and slightly
   rotated scans.
+- Opens Excel 97–2003 (`.xls`, also Excel 5/95), MATLAB (`.mat` v4 to v7.3), netCDF (classic, 64-bit offset, CDF-5,
+  netCDF-4) and HDF5 files, and SQLite databases: vectors and tables as worksheets, arrays as matrices.
 
 - QtiPlot 1.x projects in the XML layout (QtiPlot 1.2): tables, column statistics (computed again on opening),
   graphs with their curves, colours, axis ranges and titles, grids and legends, hidden and active windows.

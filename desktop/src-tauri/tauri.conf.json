@@ -38,6 +38,11 @@
       { "ext": ["xvg"], "name": "GROMACS XVG data", "mimeType": "application/x-xvg", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["xlsx"], "name": "Excel workbook", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["ods"], "name": "OpenDocument spreadsheet", "mimeType": "application/vnd.oasis.opendocument.spreadsheet", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["xls"], "name": "Excel 97–2003 workbook", "mimeType": "application/vnd.ms-excel", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["mat"], "name": "MATLAB data", "mimeType": "application/x-matlab-data", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["nc"], "name": "netCDF data", "mimeType": "application/x-netcdf", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["h5", "hdf5"], "name": "HDF5 data", "mimeType": "application/x-hdf5", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["sqlite"], "name": "SQLite database", "mimeType": "application/vnd.sqlite3", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["qti"], "name": "QtiPlot project", "mimeType": "application/x-qtiplot", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["opj", "opju"], "name": "Origin project", "mimeType": "application/x-origin-project", "role": "Viewer", "rank": "Alternate" }
     ],

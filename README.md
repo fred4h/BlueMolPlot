@@ -26,8 +26,8 @@ and "Open with" entries.
   numbers; sort, filter, transpose, stack and unstack; statistics on rows; normalisation.
 - Copy and paste with Excel and LibreOffice; status bar with N, mean, SD, sum, min and max of the selection.
 - **Import**: CSV, TSV, DAT and other text tables (delimiter and decimal comma found automatically, names, units and
-  comment rows), Excel `.xlsx`, OpenDocument `.ods`, JSON, GROMACS `.xvg`, Amber `mdout`, NAMD logs, cpptraj output,
-  gzip-compressed files. **Export**: CSV, TSV, text, Excel, JSON, LaTeX (booktabs), HTML.
+  comment rows), Excel `.xlsx` and `.xls`, OpenDocument `.ods`, JSON, GROMACS `.xvg`, Amber `mdout`, NAMD logs,
+  cpptraj output, MATLAB `.mat` (up to v7.3), netCDF (classic and netCDF-4), HDF5, SQLite files, gzip-compressed files. **Export**: CSV, TSV, text, Excel, JSON, LaTeX (booktabs), HTML.
 - Matrices from a formula or from scattered X, Y, Z columns (gridded), and back to columns.
 
 **Graphs** (32 plot types, plus stacked and multi-panel variants)
@@ -77,7 +77,8 @@ and "Open with" entries.
   the points of a graph in a picture.
 - Every result goes to the **Results** log, which is saved with the project.
 
-Not there (yet): a scripting console, batch processing and analysis templates, database import.
+Not there (yet): a scripting console, batch processing and analysis templates, connections to database servers
+(SQLite files open).
 
 ## Install
 

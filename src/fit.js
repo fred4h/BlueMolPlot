@@ -288,13 +288,33 @@
   function nonlinear(model, x, y, opts) {
     opts = opts || {};
     if (typeof model === 'string') model = modelById(model) || userModel(model);
-    const d = clean(x, y, opts.w, opts.range), n = d.x.length, names = model.params, m = names.length;
+    const d = clean(x, y, opts.w, opts.range), n = d.x.length, names = model.params;
     const f = compileModel(model.formula, names);
     let p;
     if (Array.isArray(opts.p0)) p = opts.p0.slice();
     else { let g; try { g = model.guess ? model.guess(d.x, d.y) : null; } catch (e) { g = null; } p = names.map((nm, j) => (opts.p0 && isFinite(opts.p0[nm]) ? +opts.p0[nm] : g && isFinite(g[j]) ? g[j] : 1)); }
     const fixed = names.map(nm => !!(opts.fixed && opts.fixed[nm]));
-    const bounds = names.map(nm => { const b = (opts.bounds && opts.bounds[nm]) || (model.bounds && model.bounds[nm]); return b ? [b[0] !== null && b[0] !== '' && isFinite(b[0]) ? +b[0] : -Infinity, b[1] !== null && b[1] !== '' && isFinite(b[1]) ? +b[1] : Infinity] : [-Infinity, Infinity]; });
+    const bounds = boundsOf(names, opts.bounds, model.bounds);
+    const L = levenberg(q => d.x.map(v => f(v, q)), d.y, d.w || null, p, fixed, bounds, names, opts);
+    const r = { kind: 'nonlinear', name: model.name, modelId: model.id, formula: model.formula, params: names.slice(), p: L.p, fixed, bounds, x: d.x, y: d.y, w: d.w || null, absoluteSigma: !!(opts.absoluteSigma && d.w), iterations: L.iterations, converged: L.converged, message: L.message, note: model.note || '' };
+    r.fitted = L.pred(L.p);
+    finish(r, L.k, true);
+    covariance(r, L);
+    r.f = v => f(v, r.p);
+    void n;
+    return r;
+  }
+  /** Parameter bounds [lo, hi] from {name: [lo, hi]} (the model's own, then the caller's). */
+  function boundsOf(names, given, own) {
+    const bounds = names.map(nm => { const b = (given && given[nm]) || (own && own[nm]); return b ? [b[0] !== null && b[0] !== '' && isFinite(b[0]) ? +b[0] : -Infinity, b[1] !== null && b[1] !== '' && isFinite(b[1]) ? +b[1] : Infinity] : [-Infinity, Infinity]; });
+    return bounds;
+  }
+  /** Levenberg–Marquardt least squares of predictions pred(p) (one value per point) against y, with weights W (or null),
+   *  some parameters fixed and others bounded. Answers { p, chi2, iterations, converged, message, k (free parameters),
+   *  free, jac, pred }. Shared by curve, global and surface fits. */
+  function levenberg(pred, y, W, p, fixed, bounds, names, opts) {
+    opts = opts || {};
+    const n = y.length;
     bounds.forEach((b, j) => { if (!fixed[j] && b[0] > b[1]) throw new Error('The lower bound of ' + names[j] + ' (' + b[0] + ') is above its upper bound (' + b[1] + ').'); });
     // a fixed parameter keeps the value it was given: bounds are for the parameters that are fitted
     const clampP = q => q.map((v, j) => (fixed[j] ? v : Math.min(bounds[j][1], Math.max(bounds[j][0], v))));
@@ -302,8 +322,8 @@
     const hasBounds = bounds.some((b, j) => !fixed[j] && (b[0] > -Infinity || b[1] < Infinity));
     const free = names.map((_, j) => j).filter(j => !fixed[j]), k = free.length;
     if (n <= k) throw new Error('The fit needs more points (' + n + ') than free parameters (' + k + ').');
-    const W = d.w || null, sw = i => (W ? W[i] : 1);
-    const chi = q => { let s = 0; for (let i = 0; i < n; i++) { const e = d.y[i] - f(d.x[i], q); if (!isFinite(e)) return Infinity; s += sw(i) * e * e; } return s; };
+    const sw = i => (W ? W[i] : 1);
+    const chi = q => { const v = pred(q); let s = 0; for (let i = 0; i < n; i++) { const e = y[i] - v[i]; if (!isFinite(e)) return Infinity; s += sw(i) * e * e; } return s; };
     const jac = q => {
       const J = Array.from({ length: n }, () => new Array(k)), q2 = q.slice();
       free.forEach((j, c) => {
@@ -311,8 +331,8 @@
         const h = 6e-6 * Math.max(Math.abs(q[j]), 1e-3);
         let up = q[j] + h <= bounds[j][1], dn = q[j] - h >= bounds[j][0];
         if (!up && !dn) up = dn = true;
-        q2[j] = up ? q[j] + h : q[j]; const fp = d.x.map(v => f(v, q2));
-        q2[j] = dn ? q[j] - h : q[j]; const fm = d.x.map(v => f(v, q2));
+        q2[j] = up ? q[j] + h : q[j]; const fp = pred(q2);
+        q2[j] = dn ? q[j] - h : q[j]; const fm = pred(q2);
         q2[j] = q[j];
         const span = (up ? h : 0) + (dn ? h : 0);
         for (let i = 0; i < n; i++) J[i][c] = (fp[i] - fm[i]) / span;
@@ -324,9 +344,9 @@
     let lambda = 1e-3, it = 0, converged = false, message = '', lastSet = null, wasSmall = false;
     const maxIter = opts.maxIter || 500, tol = opts.tol || 1e-10;
     for (; it < maxIter; it++) {
-      const J = jac(p), A = Array.from({ length: k }, () => new Array(k).fill(0)), g = new Array(k).fill(0);
+      const J = jac(p), A = Array.from({ length: k }, () => new Array(k).fill(0)), g = new Array(k).fill(0), cur = pred(p);
       for (let i = 0; i < n; i++) {
-        const wi = sw(i), e = d.y[i] - f(d.x[i], p), Ji = J[i];
+        const wi = sw(i), e = y[i] - cur[i], Ji = J[i];
         for (let a = 0; a < k; a++) { g[a] += wi * Ji[a] * e; for (let b = a; b < k; b++) A[a][b] += wi * Ji[a] * Ji[b]; }
       }
       for (let a = 0; a < k; a++) for (let b = 0; b < a; b++) A[a][b] = A[b][a];
@@ -359,22 +379,20 @@
       if (small) { if (!hasBounds) { converged = true; message = 'Converged: the change in χ² is below the tolerance.'; it++; break; } wasSmall = true; }
     }
     if (!converged) message = 'Stopped after the maximum number of iterations (' + maxIter + '); the fit may not have converged.';
-    const r = { kind: 'nonlinear', name: model.name, modelId: model.id, formula: model.formula, params: names.slice(), p, fixed, bounds, x: d.x, y: d.y, w: W, absoluteSigma: !!(opts.absoluteSigma && W), iterations: it, converged, message, note: model.note || '' };
-    r.fitted = d.x.map(v => f(v, p));
-    finish(r, k, true);
-    // covariance from the Jacobian at the solution
-    const J = jac(p), A = Array.from({ length: k }, () => new Array(k).fill(0));
+    return { p, chi2, iterations: it, converged, message, k, free, jac, pred, W, names, fixed, bounds };
+  }
+  /** Covariance of the parameters from the Jacobian at the solution, their statistics, and a note on bounds. */
+  function covariance(r, L) {
+    const { free, k, names, fixed, bounds } = L, m = names.length, n = r.y.length, J = L.jac(r.p), sw = i => (L.W ? L.W[i] : 1);
+    const A = Array.from({ length: k }, () => new Array(k).fill(0));
     for (let i = 0; i < n; i++) for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) A[a][b] += sw(i) * J[i][a] * J[i][b];
     const Ai = inverse(A);
     let cov = null;
     if (Ai) { cov = names.map(() => new Array(m).fill(0)); free.forEach((ja, a) => free.forEach((jb, b) => { cov[ja][jb] = Ai[a][b]; })); }
     else r.message += ' The parameters are not independent (singular matrix): standard errors are not available.';
     paramStats(r, cov, r.absoluteSigma ? 1 : r.s2);
-    // parameters at a bound
-    const atBound = names.filter((nm, j) => !fixed[j] && (p[j] === bounds[j][0] || p[j] === bounds[j][1]));
+    const atBound = names.filter((nm, j) => !fixed[j] && (r.p[j] === bounds[j][0] || r.p[j] === bounds[j][1]));
     if (atBound.length) r.message += ' At a bound: ' + atBound.join(', ') + '.';
-    r.f = v => f(v, p);
-    return r;
   }
 
   // ---------------------------------------------------------------- after the fit
@@ -425,7 +443,8 @@
   }
   /** The formula with the fitted values put in, for plotting the curve as a function. */
   function formulaWithValues(r) {
-    if (r.kind === 'mlr') return '';
+    if (r.kind === 'mlr' || r.kind === 'global') return '';   // a global fit has one formula per set (r.sets[i].formula)
+    if (r.kind === 'surface') return r.formulaValues;
     if (r.zb) {   // the centred form, which evaluates without cancellation far from x = 0
       const z = r.zb.xs === 1 ? '(x - (' + r.zb.xm.toPrecision(17) + '))' : '((x - (' + r.zb.xm.toPrecision(17) + '))/(' + r.zb.xs.toPrecision(17) + '))';
       return r.zb.beta.map((b, k) => '(' + b.toPrecision(17) + ')' + (k ? '*' + z + (k > 1 ? '^' + k : '') : '')).join(' + ');
@@ -504,5 +523,140 @@
     return r;
   }
 
-  BP.fit = { solve, inverse, clean, PEAK_SHAPES, peakModel, fitPeaks, weightsFrom, linear, polynomial, multiple, MODELS, modelById, userModel, compileModel, nonlinear, bands, findX, formulaWithValues, paramTable, statsTable, compare };
+  // ---------------------------------------------------------------- global fits
+  /** Fit one model to several datasets at once, some parameters shared by all of them and the others fitted for each.
+   *  sets: [{ x, y, w (weights or null), name }]; opts: { shared: {name: true}, p0: {name: value} (else guessed from each
+   *  set), fixed: {name: true}, bounds: {name: [lo, hi]}, absoluteSigma, maxIter, tol }. The parameters of the result are
+   *  named as in the model when shared and name_1, name_2 … (one per set) when not. r.sets[i] gives each set's values. */
+  function globalFit(model, sets, opts) {
+    opts = opts || {};
+    if (typeof model === 'string') model = modelById(model) || userModel(model);
+    if (!Array.isArray(sets) || sets.length < 2) throw new Error('A global fit needs at least two datasets.');
+    const names = model.params, f = compileModel(model.formula, names), shared = names.map(nm => !!(opts.shared && opts.shared[nm]));
+    const data = sets.map((st, i) => { const d = clean(st.x, st.y, st.w || null); if (d.x.length < 2) throw new Error('Dataset ' + (st.name || i + 1) + ' has fewer than two points.'); return Object.assign(d, { name: st.name || 'Dataset ' + (i + 1) }); });
+    const weighted = data.some(d => d.w);
+    if (weighted && !data.every(d => d.w)) throw new Error('Either every dataset of a global fit is weighted or none is.');
+    // the expanded parameter list, and for each set where its model parameters are in it
+    const gnames = [], index = data.map(() => new Array(names.length));
+    names.forEach((nm, j) => {
+      if (shared[j]) { gnames.push(nm); data.forEach((_, s) => { index[s][j] = gnames.length - 1; }); }
+      else data.forEach((_, s) => { gnames.push(nm + '_' + (s + 1)); index[s][j] = gnames.length - 1; });
+    });
+    // starting values: given, else each set's guess (shared ones: the mean of the guesses)
+    const guesses = data.map(d => { try { return model.guess ? model.guess(d.x, d.y) : null; } catch (e) { return null; } });
+    const p = new Array(gnames.length);
+    names.forEach((nm, j) => {
+      const given = opts.p0 && isFinite(opts.p0[nm]) ? +opts.p0[nm] : null;
+      const per = guesses.map(g => (g && isFinite(g[j]) ? g[j] : 1));
+      if (shared[j]) p[index[0][j]] = given !== null ? given : per.reduce((a, b) => a + b, 0) / per.length;
+      else data.forEach((_, s) => { p[index[s][j]] = given !== null ? given : per[s]; });
+    });
+    const fixed = gnames.map((_, g) => names.some((nm, j) => !!(opts.fixed && opts.fixed[nm]) && index.some(ix => ix[j] === g)));
+    const own = boundsOf(names, opts.bounds, model.bounds), bounds = gnames.map(() => [-Infinity, Infinity]);
+    names.forEach((_, j) => data.forEach((__, s) => { bounds[index[s][j]] = own[j]; }));
+    const y = [], w = weighted ? [] : null, offsets = [];
+    for (const d of data) { offsets.push(y.length); y.push(...d.y); if (w) w.push(...d.w); }
+    const local = (q, s) => index[s].map(g => q[g]);
+    const pred = q => { const out = new Array(y.length); data.forEach((d, s) => { const ps = local(q, s); for (let i = 0; i < d.x.length; i++) out[offsets[s] + i] = f(d.x[i], ps); }); return out; };
+    const L = levenberg(pred, y, w, p, fixed, bounds, gnames, opts);
+    const r = { kind: 'global', name: 'Global fit: ' + model.name, modelName: model.name, modelId: model.id, formula: model.formula, modelParams: names.slice(), shared: names.filter((_, j) => shared[j]),
+      params: gnames, p: L.p, fixed, bounds, y, w, absoluteSigma: !!(opts.absoluteSigma && w), iterations: L.iterations, converged: L.converged, message: L.message, note: model.note || '' };
+    r.x = [].concat(...data.map(d => d.x));
+    r.fitted = L.pred(L.p);
+    finish(r, L.k, true);
+    covariance(r, L);
+    r.sets = data.map((d, s) => {
+      const ps = local(r.p, s), fit = d.x.map(v => f(v, ps));
+      let rss = 0, sst = 0; const my = d.y.reduce((a, b) => a + b, 0) / d.y.length;
+      d.y.forEach((v, i) => { rss += (v - fit[i]) ** 2; sst += (v - my) ** 2; });
+      let fw = model.formula;
+      names.forEach((nm, j) => { fw = fw.replace(new RegExp('\\b' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), '(' + ps[j].toPrecision(15) + ')'); });
+      return { name: d.name, n: d.x.length, x: d.x, y: d.y, fitted: fit, values: ps, se: index[s].map(g => r.se[g]), rss, r2: sst > 0 ? 1 - rss / sst : NaN, formula: fw, f: v => f(v, ps) };
+    });
+    /** 95 % (or level) confidence and prediction bands of set s at xs, from the covariance of all the parameters. */
+    r.setBands = (s, xs, level) => {
+      const tq = r.df > 0 ? S().qt(1 - (1 - (level || 0.95)) / 2, r.df) : NaN, m = r.p.length, newVar = r.absoluteSigma ? 1 : r.s2;
+      const out = { x: [], y: [], confLo: [], confHi: [], predLo: [], predHi: [] };
+      for (const x0 of xs) {
+        const y0 = f(x0, local(r.p, s)), g = new Array(m).fill(0), q = r.p.slice();
+        for (const j of index[s]) { if (r.fixed[j]) continue; const h = 6e-6 * Math.max(Math.abs(r.p[j]), 1e-3); q[j] = r.p[j] + h; const a = f(x0, local(q, s)); q[j] = r.p[j] - h; const b = f(x0, local(q, s)); q[j] = r.p[j]; g[j] = (a - b) / (2 * h); }
+        let v = 0;
+        if (r.cov) for (let a = 0; a < m; a++) if (g[a]) for (let b = 0; b < m; b++) v += g[a] * r.cov[a][b] * g[b];
+        const c = tq * Math.sqrt(Math.max(0, v)), pr = tq * Math.sqrt(Math.max(0, v) + newVar);
+        out.x.push(x0); out.y.push(y0); out.confLo.push(y0 - c); out.confHi.push(y0 + c); out.predLo.push(y0 - pr); out.predHi.push(y0 + pr);
+      }
+      return out;
+    };
+    return r;
+  }
+
+  // ---------------------------------------------------------------- surface fits z = f(x, y)
+  /** Linear least squares of z on the columns of X (rows of basis values): the coefficients, or null. */
+  function lsq(rows, z) {
+    const m = rows[0].length, A = Array.from({ length: m }, () => new Array(m).fill(0)), b = new Array(m).fill(0);
+    rows.forEach((r, i) => { for (let a = 0; a < m; a++) { b[a] += r[a] * z[i]; for (let c = 0; c < m; c++) A[a][c] += r[a] * r[c]; } });
+    return solve(A, b);
+  }
+  /** Starting values of a peak-shaped surface: its baseline, height, centre and widths from the data's moments. */
+  function surfacePeakGuess(x, y, z) {
+    const zs = z.slice().sort((a, b) => a - b), z0 = zs[Math.floor(zs.length * 0.1)], top = zs[zs.length - 1], bot = zs[0];
+    const up = top - z0 >= z0 - bot, A = up ? top - z0 : bot - z0;
+    let k = 0;
+    for (let i = 1; i < z.length; i++) if (up ? z[i] > z[k] : z[i] < z[k]) k = i;
+    let sw = 0, sx = 0, sy = 0;
+    for (let i = 0; i < z.length; i++) { const wgt = Math.max(0, (z[i] - z0) * Math.sign(A)); sw += wgt; sx += wgt * (x[i] - x[k]) ** 2; sy += wgt * (y[i] - y[k]) ** 2; }
+    const [xl, xh] = ext(x), [yl, yh] = ext(y);
+    const wx = sw > 0 && sx > 0 ? Math.sqrt(sx / sw) : (xh - xl) / 6 || 1, wy = sw > 0 && sy > 0 ? Math.sqrt(sy / sw) : (yh - yl) / 6 || 1;
+    return { z0, A, xc: x[k], yc: y[k], wx, wy };
+  }
+  const SURFACE_MODELS = [
+    { id: 'plane', name: 'Plane', formula: 'z0 + a*x + b*y', params: ['z0', 'a', 'b'], guess: (x, y, z) => lsq(x.map((v, i) => [1, v, y[i]]), z) },
+    { id: 'quad', name: 'Quadratic surface', formula: 'z0 + a*x + b*y + c*x^2 + d*y^2 + e*x*y', params: ['z0', 'a', 'b', 'c', 'd', 'e'], guess: (x, y, z) => lsq(x.map((v, i) => [1, v, y[i], v * v, y[i] * y[i], v * y[i]]), z) },
+    { id: 'gauss2d', name: 'Gaussian 2D', formula: 'z0 + A*exp(-((x - xc)^2/(2*wx^2) + (y - yc)^2/(2*wy^2)))', params: ['z0', 'A', 'xc', 'yc', 'wx', 'wy'],
+      guess: (x, y, z) => { const g = surfacePeakGuess(x, y, z); return [g.z0, g.A, g.xc, g.yc, g.wx, g.wy]; } },
+    { id: 'gauss2drot', name: 'Rotated Gaussian 2D', formula: 'z0 + A*exp(-(((x - xc)*cos(t) + (y - yc)*sin(t))^2/(2*wx^2) + ((y - yc)*cos(t) - (x - xc)*sin(t))^2/(2*wy^2)))', params: ['z0', 'A', 'xc', 'yc', 'wx', 'wy', 't'],
+      note: 't is the angle of the wx axis, in radians', guess: (x, y, z) => { const g = surfacePeakGuess(x, y, z); return [g.z0, g.A, g.xc, g.yc, g.wx, g.wy, 0.1]; } },
+    { id: 'lorentz2d', name: 'Lorentzian 2D', formula: 'z0 + A/(1 + ((x - xc)/wx)^2 + ((y - yc)/wy)^2)', params: ['z0', 'A', 'xc', 'yc', 'wx', 'wy'],
+      guess: (x, y, z) => { const g = surfacePeakGuess(x, y, z); return [g.z0, g.A, g.xc, g.yc, g.wx, g.wy]; } },
+    { id: 'expsurf', name: 'Exponential decay in x and y', formula: 'z0 + A*exp(-x/tx - y/ty)', params: ['z0', 'A', 'tx', 'ty'],
+      guess: (x, y, z) => { const [xl, xh] = ext(x), [yl, yh] = ext(y), [zl, zh] = ext(z); return [zl, zh - zl, (xh - xl) / 3 || 1, (yh - yl) / 3 || 1]; } }
+  ];
+  const surfaceModelById = id => SURFACE_MODELS.find(m => m.id === id) || null;
+  function compileSurface(formula, params) {
+    const fn = BP.formula.makeFunction(formula, ['x', 'y'].concat(params)), vals = {};
+    return (x, y, p) => { vals.x = x; vals.y = y; for (let j = 0; j < params.length; j++) vals[params[j]] = p[j]; const v = fn(vals); return typeof v === 'number' ? v : NaN; };
+  }
+  /** A surface model from a formula in x and y: its parameters are the other names. */
+  function userSurfaceModel(formula, name) {
+    const params = BP.formula.freeNames(formula, ['x', 'y']);
+    if (!params.length) throw new Error('The formula has no parameters to fit (names other than x and y).');
+    compileSurface(formula, params);
+    return { id: 'user', name: name || 'User formula', formula, params, guess: () => params.map(() => 1) };
+  }
+  /** Fit z = f(x, y) to scattered points (or a matrix's cells given as x, y, z). opts as for nonlinear(). */
+  function surfaceFit(model, x, y, z, opts) {
+    opts = opts || {};
+    if (typeof model === 'string') model = surfaceModelById(model) || userSurfaceModel(model);
+    const idx = [];
+    for (let i = 0; i < Math.min(x.length, y.length, z.length); i++) if (isFinite(num(x[i])) && isFinite(num(y[i])) && isFinite(num(z[i])) && (!opts.w || (isFinite(opts.w[i]) && opts.w[i] > 0))) idx.push(i);
+    const X = idx.map(i => num(x[i])), Y = idx.map(i => num(y[i])), Z = idx.map(i => num(z[i])), W = opts.w ? idx.map(i => opts.w[i]) : null;
+    const names = model.params, f = compileSurface(model.formula, names);
+    let p;
+    if (Array.isArray(opts.p0)) p = opts.p0.slice();
+    else { let g; try { g = model.guess ? model.guess(X, Y, Z) : null; } catch (e) { g = null; } p = names.map((nm, j) => (opts.p0 && isFinite(opts.p0[nm]) ? +opts.p0[nm] : g && isFinite(g[j]) ? g[j] : 1)); }
+    const fixed = names.map(nm => !!(opts.fixed && opts.fixed[nm])), bounds = boundsOf(names, opts.bounds, model.bounds);
+    const L = levenberg(q => X.map((v, i) => f(v, Y[i], q)), Z, W, p, fixed, bounds, names, opts);
+    const r = { kind: 'surface', name: model.name, modelId: model.id, formula: 'z = ' + model.formula, zFormula: model.formula, params: names.slice(), p: L.p, fixed, bounds, x: X, yv: Y, y: Z, w: W,
+      absoluteSigma: !!(opts.absoluteSigma && W), iterations: L.iterations, converged: L.converged, message: L.message, note: model.note || '' };
+    r.fitted = L.pred(L.p);
+    finish(r, L.k, true);
+    covariance(r, L);
+    r.f2 = (u, v) => f(u, v, r.p);
+    let fw = model.formula;
+    names.forEach((nm, j) => { fw = fw.replace(new RegExp('\\b' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), '(' + r.p[j].toPrecision(15) + ')'); });
+    r.formulaValues = fw;
+    return r;
+  }
+
+  BP.fit = { solve, inverse, clean, PEAK_SHAPES, peakModel, fitPeaks, weightsFrom, linear, polynomial, multiple, MODELS, modelById, userModel, compileModel, nonlinear, bands, findX, formulaWithValues, paramTable, statsTable, compare, levenberg, globalFit, SURFACE_MODELS, surfaceModelById, userSurfaceModel, compileSurface, surfaceFit };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

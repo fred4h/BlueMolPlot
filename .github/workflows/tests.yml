@@ -2,7 +2,8 @@
 # NumPy references), then the whole interface in Chromium (typing, plotting, fitting, statistics, exports, saving, and
 # every menu action and dialog once) for the page and for the single built file, the desktop app's side of the page
 # with a stand-in for Tauri (documents, dialogs, saving, the updater, the self-test script), the windowed workspace,
-# opening QtiPlot and Origin projects, and edge cases (awkward data, long undo runs, odd files).
+# opening QtiPlot and Origin projects, edge cases (awkward data, long undo runs, odd files), and the analyses added in
+# December 2026 (global and surface fits, fits that update themselves, PCA, clusters, ROC, survival, MD tools).
 name: Tests
 
 on:
@@ -40,6 +41,8 @@ jobs:
           node tests/browser_imports.js
           PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_imports.js
           node tests/browser_edge.js
+          node tests/browser_analysis.js
+          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_analysis.js
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4

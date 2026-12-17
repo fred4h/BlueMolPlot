@@ -186,6 +186,28 @@ The report gives each parameter with its standard error, t, p and 95 % confidenc
 points, degrees of freedom, residual sum of squares, reduced χ², R², adjusted R², AICc and BIC. Standard errors are
 scaled by the reduced χ², as in Origin and SciPy.
 
+**Fits that update themselves.** With *Fit again when the data change* (on by default), the fit is kept with the
+project: when you edit its data (or a formula recalculates them), it is done again, and its curve, bands, fitted
+values and residuals follow; the Results get a "Fit updated" report (one per fit, replaced while you keep editing).
+*Analysis › Fits that update themselves* lists them and lets you stop any of them; a stopped fit keeps its last
+results.
+
+### Global fits (Analysis › Global fit)
+
+One model fitted to several curves at once — the selected Y columns, or the curves of the active graph. Tick
+*Shared* for the parameters every dataset has in common (a rate constant, a binding constant, a peak width); the
+others are fitted for each dataset (named `A1_1`, `A1_2`… in the report). The report gives every parameter with its
+standard error, the statistics of the whole fit, and a table of each dataset's values and R²; *Values for each dataset
+in a new sheet* writes that table with the standard errors as error columns. With nothing shared, a global fit gives
+the same values as separate fits.
+
+### Surface fits (Analysis › Surface fit)
+
+z = f(x, y) fitted to a matrix (open it first) or to X, Y and Z columns: a plane, a quadratic surface, a Gaussian (also
+rotated) or Lorentzian peak, an exponential decay in x and y, or your own formula in x and y. Start values are guessed
+from the data. Outputs: the fitted surface as a matrix (on the matrix's grid, or 60 × 60 over the data), the
+residuals (a matrix, or columns next to the data), and a contour graph.
+
 ### Peaks, baselines and signals
 
 - **Find peaks**: minimum prominence (how much a peak rises above its surroundings), distance and width; the table
@@ -208,14 +230,34 @@ Select the columns first (Ctrl+A for all).
 | Normality tests | Shapiro–Wilk, Lilliefors, Anderson–Darling and D'Agostino–Pearson for each column |
 | Fit a distribution | Normal, lognormal, exponential, Weibull, gamma, Laplace, Cauchy, ranked by AIC |
 | t-tests | One sample, two samples (Student or Welch, with an F-test of the variances) or paired; two- or one-sided |
-| ANOVA | One-way (one column per group, or values plus a group column) with Tukey and Bonferroni comparisons, Levene/Brown–Forsythe and Welch's ANOVA; two-way with interaction (type III sums of squares) |
-| Nonparametric tests | Mann–Whitney U, Wilcoxon signed-rank (paired or against a median), sign test, Kruskal–Wallis, Friedman |
+| ANOVA | One-way (one column per group, or values plus a group column) with Tukey and Bonferroni comparisons, Levene/Brown–Forsythe and Welch's ANOVA; repeated measures (one column per condition, one row per subject) with Mauchly's sphericity test, Greenhouse–Geisser and Huynh–Feldt corrections and paired comparisons (Holm); two-way with interaction (type III sums of squares) |
+| Nonparametric tests | Mann–Whitney U, Wilcoxon signed-rank (paired or against a median), sign test, Kruskal–Wallis (with Dunn's pairwise test, Holm-adjusted, for three groups or more), Friedman |
 | Correlation | Matrices of Pearson r, Spearman ρ and Kendall τ with p values |
 | Chi-square | Independence (a table of counts in the selected columns) or goodness of fit (one column) |
 | Grubbs' test | Whether the most extreme value is an outlier |
+| Principal components (PCA) | Eigenvalues, explained variance, eigenvectors and loadings of the correlation or covariance matrix; scores and loadings in a workbook, a scree plot and a biplot |
+| Cluster analysis | k-means (k-means++ starts, best of ten) or hierarchical (Ward, complete, average, single linkage) on the selected variables, standardized or not; a column of cluster numbers, a scatter plot by cluster and a dendrogram |
+| ROC curve | Score columns against a column of true classes (0/1, or any two values with the positive one named): AUC with its standard error (Hanley–McNeil), 95 % interval and p, the best threshold by Youden's index, and the curves |
+| Survival (Kaplan–Meier) | A time column and an event column (1 = event, 0 = censored), optionally a group column: survival curves with censored times marked and 95 % bands (log–log), median survival, and the log-rank test between groups |
 
 Exact p values are used for small samples without ties (Mann–Whitney, Wilcoxon, Kendall); otherwise the normal
 approximation with tie corrections.
+
+## Molecular dynamics (Analysis › Molecular dynamics)
+
+- **Free-energy profile**: G = −kT ln P of one collective variable (a column), in kcal/mol, kJ/mol, eV or kT, at the
+  temperature you give; the minimum is 0.
+- **Free-energy map**: the same for two collective variables, as a matrix (empty bins left blank) plotted as a filled
+  contour, a heat map or a 3D surface.
+- **Block averaging**: the standard error of the mean of a correlated series (energies, distances along a trajectory)
+  by Flyvbjerg–Petersen blocking. The report gives the naive and the blocked error, the block size where the error
+  stops growing, and the correlation time; the graph shows the error against the block size. When it never levels off,
+  the series is too short for a reliable error.
+- **WHAM**: the potential of mean force from umbrella sampling. Put each window's CV in a column (a GROMACS `pullx.xvg`
+  or Amber/PLUMED output, one per window). The centres are read from the column names when they are there
+  (`x0=3.5`, `win_3.50`), otherwise type them. Choose the form of the bias: **k (x − x₀)²** as Amber's restraints, or
+  **½ k (x − x₀)²** as GROMACS, PLUMED and NAMD colvars. Use *Period* for angles (360 for degrees). The histograms of
+  the windows show whether they overlap; gaps in the profile are flagged.
 
 ## Matrices
 

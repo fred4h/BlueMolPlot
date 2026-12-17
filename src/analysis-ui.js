@@ -113,7 +113,8 @@
       { key: 'order', label: 'Order', type: 'number', value: 2, min: 1, max: 12, step: 1, show: v => v.kind === 'poly' },
       { key: 'formula', label: 'y =', type: 'text', mono: true, value: userFormula, help: 'Use x and any parameter names, e.g. a*exp(-x/b) + c', show: v => v.kind === 'user' },
       { key: 'weight', label: 'Weighting', type: 'select', options: [['none', 'None'], ['instrumental', 'Instrumental (1/σ², from the Y error column)'], ['statistical', 'Statistical (1/y)']] },
-      { key: 'out', label: 'Output', type: 'checks', value: ['curve', 'conf'], options: [['curve', 'Fitted curve on the graph'], ['conf', '95 % confidence band'], ['pred', '95 % prediction band'], ['cols', 'Fitted values and residuals in the sheet'], ['resid', 'Residual plot']] }];
+      { key: 'out', label: 'Output', type: 'checks', value: ['curve', 'conf'], options: [['curve', 'Fitted curve on the graph'], ['conf', '95 % confidence band'], ['pred', '95 % prediction band'], ['cols', 'Fitted values and residuals in the sheet'], ['resid', 'Residual plot']] },
+      { key: 'auto', label: 'Fit again when the data change', type: 'check', value: true }];
     const f = form(fields);
     const modelBox = h('div.fgroup', { style: { display: 'none' } });
     const ptable = h('table.ptable');
@@ -179,24 +180,42 @@
     app.savePrefs();
     const w = v.weight !== 'none' ? F.weightsFrom(v.weight, d.e, d.y) : null;
     if (v.weight === 'instrumental' && !d.e) throw new Error('Instrumental weighting needs a Y error column after the Y column.');
-    let res;
-    if (v.kind === 'linear') res = F.linear(d.x, d.y, { through0: v.through0, w });
-    else if (v.kind === 'poly') res = F.polynomial(d.x, d.y, v.order || 2, { w });
-    else {
+    const method = { kind: v.kind, through0: !!v.through0, order: v.order || 2, weight: v.weight };
+    if (v.kind === 'nonlinear' || v.kind === 'user') {
       const m = curModel(), p0 = {}, fixed = {}, bounds = {};
       for (const p of m.params) { const st = pState[p]; p0[p] = isFinite(st.init) ? st.init : 1; if (st.fixed) fixed[p] = true; if (st.lo !== '' || st.hi !== '') bounds[p] = [st.lo === '' ? -Infinity : st.lo, st.hi === '' ? Infinity : st.hi]; }
-      res = F.nonlinear(m, d.x, d.y, { p0, fixed, bounds, w });
+      Object.assign(method, { modelId: v.kind === 'nonlinear' ? m.id : null, formula: v.kind === 'user' ? v.formula : null, p0, fixed, bounds });
     }
-    applyFit(res, cv, d, v.out || []);
+    const res = runCurveFit(method, d);
+    const recipe = v.auto ? { kind: 'curve', method, src: { y: cv.ref || refOfCol(cv.yCol), x: cv.xCol ? refOfCol(cv.xCol) : null, e: cv.eCol ? refOfCol(cv.eCol) : null, range: rangeOf(v) } } : null;
+    applyFit(res, cv, d, v.out || [], recipe);
   }
-  /** Write a fit's report and outputs. */
-  function applyFit(res, cv, d, out) {
+  /** A curve fit from its settings (as kept with a fit that updates itself) and data {x, y, e}. */
+  function runCurveFit(method, d) {
+    const w = method.weight && method.weight !== 'none' ? F.weightsFrom(method.weight, d.e, d.y) : null;
+    if (method.weight === 'instrumental' && !d.e) throw new Error('Instrumental weighting needs a Y error column after the Y column.');
+    if (method.kind === 'linear') return F.linear(d.x, d.y, { through0: method.through0, w });
+    if (method.kind === 'poly') return F.polynomial(d.x, d.y, method.order || 2, { w });
+    const m = method.kind === 'user' ? F.userModel(method.formula) : F.modelById(method.modelId);
+    if (!m) throw new Error('Unknown fit function.');
+    return F.nonlinear(m, d.x, d.y, { p0: method.p0, fixed: method.fixed, bounds: method.bounds, w });
+  }
+  function refOfCol(col) { const loc = sheetOfCol(col); return loc ? refOf(loc.book, loc.sheet, col) : null; }
+  /** The report of a fit, as Results blocks. */
+  function fitBlocks(res, name) {
+    const blocks = [txt('Data: ' + name + ' (' + res.n + ' points' + (res.w ? ', weighted' : '') + ')'), txt((res.kind === 'surface' ? '' : 'y = ') + res.formula), txt(res.message + (res.note ? ' ' + res.note + '.' : ''), res.converged === false ? 'warn' : '')];
+    blocks.push(table(['Parameter', 'Value', 'Standard error', 't', 'p', '95 % CI low', '95 % CI high'], F.paramTable(res).map(p => [p.name + (p.fixed ? ' (fixed)' : ''), p.value, p.fixed ? '—' : p.se, p.fixed ? '—' : p.t, p.fixed ? '—' : pval(p.p), p.fixed ? '—' : p.lo, p.fixed ? '—' : p.hi])));
+    blocks.push(kv(F.statsTable(res)));
+    if (res.anova) blocks.push(table(['Source', 'DF', 'Sum of squares', 'Mean square', 'F', 'p'], res.anova.map(a => [a.source, a.df, a.ss, a.ms, a.F, a.p === undefined ? '' : pval(a.p)])));
+    if (res.peaks) blocks.push(table(['Peak', 'Centre', 'SE', 'Height', 'SE', 'FWHM', 'Area'], res.peaks.map((p, i) => [String(i + 1), p.center, p.seCenter, p.height, p.seHeight, p.fwhm, p.area])));
+    return blocks;
+  }
+  /** Write a fit's report and outputs. With a recipe, the fit is kept with the project and done again when its data
+   *  change (see refits). */
+  function applyFit(res, cv, d, out, recipe) {
     app.commit('Fit ' + res.name, () => {
-      const blocks = [txt('Data: ' + cv.name + ' (' + res.n + ' points' + (res.w ? ', weighted' : '') + ')'), txt('y = ' + res.formula), txt(res.message + (res.note ? ' ' + res.note + '.' : ''), res.converged ? '' : 'warn')];
-      blocks.push(table(['Parameter', 'Value', 'Standard error', 't', 'p', '95 % CI low', '95 % CI high'], F.paramTable(res).map(p => [p.name + (p.fixed ? ' (fixed)' : ''), p.value, p.fixed ? '—' : p.se, p.fixed ? '—' : p.t, p.fixed ? '—' : pval(p.p), p.fixed ? '—' : p.lo, p.fixed ? '—' : p.hi])));
-      blocks.push(kv(F.statsTable(res)));
-      if (res.anova) blocks.push(table(['Source', 'DF', 'Sum of squares', 'Mean square', 'F', 'p'], res.anova.map(a => [a.source, a.df, a.ss, a.ms, a.F, a.p === undefined ? '' : pval(a.p)])));
-      if (res.peaks) blocks.push(table(['Peak', 'Centre', 'SE', 'Height', 'SE', 'FWHM', 'Area'], res.peaks.map((p, i) => [String(i + 1), p.center, p.seCenter, p.height, p.seHeight, p.fwhm, p.area])));
+      const blocks = fitBlocks(res, cv.name), outputs = {};
+      if (recipe) blocks.push(txt('This fit is done again when its data change (Analysis › Fits that update themselves).'));
       log('Fit: ' + res.name, blocks, cv.name);
       const fn = F.formulaWithValues(res);
       const [lo, hi] = U.extent(d.x);
@@ -217,11 +236,14 @@
         const cols = { cl: D.addColumn(sh, { longName: 'Lower 95 % confidence', data: b.confLo }), ch: D.addColumn(sh, { longName: 'Upper 95 % confidence', data: b.confHi }), pl: D.addColumn(sh, { longName: 'Lower 95 % prediction', data: b.predLo }), ph: D.addColumn(sh, { longName: 'Upper 95 % prediction', data: b.predHi }) };
         void cyf;
         const R = c => refOf(loc.book, sh, c);
+        outputs.band = { book: loc.book.id, sheet: sh.id };
         if (out.includes('pred')) layer.plots.push(G.newPlot('band', { x: R(cx), y: R(cols.ph), y2: R(cols.pl) }, { name: '95 % prediction band', style: { color: '#ff7f0e', fillOpacity: 0.12, lineStyle: 'none' } }));
         if (out.includes('conf')) layer.plots.push(G.newPlot('band', { x: R(cx), y: R(cols.ch), y2: R(cols.cl) }, { name: '95 % confidence band', style: { color: '#d62728', fillOpacity: 0.2, lineStyle: 'none' } }));
       }
       if ((out.includes('curve') || out.includes('conf') || out.includes('pred')) && fn) {
-        layer.plots.push(G.newPlot('function', { fn, range: [lo, hi], n: 600 }, { name: 'Fit: ' + res.name, style: { color: '#d62728', lineWidth: 1.6 } }));
+        const fp = G.newPlot('function', { fn, range: [lo, hi], n: 600 }, { name: 'Fit: ' + res.name, style: { color: '#d62728', lineWidth: 1.6 } });
+        layer.plots.push(fp);
+        outputs.plot = { graph: graph.id, plot: fp.id };
         if (res.peaks && res.peaks.length > 1) res.peaks.forEach((p, i) => layer.plots.push(G.newPlot('function', { fn: res.baselineFormula + ' + ' + p.formula, range: [lo, hi], n: 400 }, { name: 'Peak ' + (i + 1), legend: false, style: { color: '#2ca02c', lineWidth: 0.9, lineStyle: 'dash' } })));
       }
       if (out.includes('cols') || out.includes('resid')) {
@@ -230,6 +252,7 @@
         const yv = D.numbers(cv.yCol);
         for (let i = 0; i < yv.length; i++) { const xx = xv ? xv[i] : i + 1; if (!isFinite(xx) || !res.f) continue; fitted[i] = res.f(xx); if (isFinite(yv[i])) resid[i] = yv[i] - fitted[i]; }
         const [cf, cr] = addCols(loc.sheet, [{ longName: 'Fitted ' + (cv.yCol.longName || cv.yCol.name), units: cv.yCol.units, comments: res.name, data: fitted }, { longName: 'Residuals of ' + (cv.yCol.longName || cv.yCol.name), units: cv.yCol.units, comments: res.name, data: resid }]);
+        outputs.cols = { fitted: refOf(loc.book, loc.sheet, cf), resid: refOf(loc.book, loc.sheet, cr) };
         if (out.includes('resid')) {
           const rg = BP.make.plotColumns(app.project, { book: loc.book.id, sheet: loc.sheet.id, cols: [cv.xCol, cr].filter(Boolean).map(c => c.id) }, 'scatter');
           rg.name = D.nextName(app.project, 'Residuals');
@@ -238,8 +261,72 @@
         }
         void cf;
       }
+      if (recipe && recipe.src.y) {
+        app.project.fits = Array.isArray(app.project.fits) ? app.project.fits : [];
+        const id = U.uid('fit');
+        app.project.fits.push(Object.assign({ id, name: res.name, label: cv.name, out: outputs, hash: dataHash(recipe) }, recipe));
+        app.project.log[app.project.log.length - 1].fitId = id;
+      }
       if (graph) app.showWindow(graph.id);
     });
+  }
+
+  // ---------------------------------------------------------------- fits that update themselves
+  /** A hash of the numbers a fit recipe reads (FNV-1a over the bits of the values), to see when they change. */
+  function dataHash(recipe) {
+    let h = 2166136261 >>> 0;
+    const buf = new Float64Array(1), bytes = new Uint8Array(buf.buffer);
+    const add = col => { if (!col) { h = Math.imul(h ^ 0xff, 16777619) >>> 0; return; } const v = D.numbers(col); h = Math.imul(h ^ v.length, 16777619) >>> 0; for (let i = 0; i < v.length; i++) { buf[0] = v[i]; for (let b = 0; b < 8; b++) h = Math.imul(h ^ bytes[b], 16777619) >>> 0; } };
+    for (const ref of recipeRefs(recipe)) add(ref ? D.colOf(app.project, ref) : null);
+    return h;
+  }
+  const recipeRefs = r => (r.kind === 'global' ? [].concat(...r.src.map(s => [s.y, s.x, s.e])) : [r.src.y, r.src.x, r.src.e]);
+  /** After every change: fits kept with the project whose data changed are done again, and their curves, bands, columns
+   *  and report updated (the report replaces the previous update of the same fit when it is the last entry). */
+  function refits(a) {
+    app = a;
+    const fits = app.project.fits;
+    if (!Array.isArray(fits) || !fits.length) return;
+    app.project.fits = fits.filter(r => recipeRefs(r).every(ref => !ref || D.colOf(app.project, ref)) && D.colOf(app.project, r.kind === 'global' ? r.src[0].y : r.src.y));
+    for (const r of app.project.fits) {
+      const hsh = dataHash(r);
+      if (hsh === r.hash) continue;
+      r.hash = hsh;
+      let blocks;
+      try { blocks = r.kind === 'global' ? BP.analysis.refitGlobal(app, r) : refitCurve(r); }
+      catch (e) { blocks = [txt('The fit could not be done again with the changed data: ' + (e.message || e) + '. Its curve and values are those of the last fit.', 'warn')]; }
+      const last = app.project.log[app.project.log.length - 1], entry = { time: new Date().toISOString(), title: 'Fit updated: ' + r.name, source: r.label, blocks, fitId: r.id };
+      if (last && last.fitId === r.id && /^Fit updated/.test(last.title)) app.project.log[app.project.log.length - 1] = entry;
+      else app.project.log.push(entry);
+    }
+  }
+  function refitCurve(r) {
+    const yCol = D.colOf(app.project, r.src.y), xCol = r.src.x ? D.colOf(app.project, r.src.x) : null, eCol = r.src.e ? D.colOf(app.project, r.src.e) : null;
+    const d = xyOf({ yCol, xCol, eCol }, r.src.range), res = runCurveFit(r.method, d);
+    updateFitOutputs(r.out, res, d, yCol, xCol);
+    return fitBlocks(res, r.label);
+  }
+  /** Put a new fit result into the outputs made for the first fit: the curve, the bands and the columns. */
+  function updateFitOutputs(out, res, d, yCol, xCol) {
+    const fn = F.formulaWithValues(res), [lo, hi] = U.extent(d.x);
+    if (out.plot) {
+      const g = D.win(app.project, out.plot.graph), pl = g && [].concat(...g.layers.map(L => L.plots)).find(q => q.id === out.plot.plot);
+      if (pl && fn) { pl.data.fn = fn; pl.data.range = [lo, hi]; }
+    }
+    if (out.band) {
+      const b = D.win(app.project, out.band.book), sh = b && b.sheets.find(x => x.id === out.band.sheet);
+      if (sh && sh.columns.length >= 6) {
+        const xs = Array.from({ length: 200 }, (_, i) => lo + (hi - lo) * i / 199), bd = F.bands(res, xs);
+        [bd.x, bd.y, bd.confLo, bd.confHi, bd.predLo, bd.predHi].forEach((v, k) => { sh.columns[k].data = v.slice(); });
+      }
+    }
+    if (out.cols) {
+      const cf = D.colOf(app.project, out.cols.fitted), cr = D.colOf(app.project, out.cols.resid), yv = D.numbers(yCol), xv = xCol ? D.numbers(xCol) : null;
+      if (cf && cr && res.f) {
+        cf.data = Array.from(yv, (_, i) => { const xx = xv ? xv[i] : i + 1; return isFinite(xx) ? res.f(xx) : NaN; });
+        cr.data = Array.from(yv, (y, i) => (isFinite(y) && isFinite(cf.data[i]) ? y - cf.data[i] : NaN));
+      }
+    }
   }
 
   async function mlrDialog() {
@@ -608,7 +695,8 @@
   }
   async function anovaDialog() {
     const c = sheetCtx(), cols = numCols(c, 1);
-    const f = form([{ key: 'kind', label: 'Design', type: 'select', options: [['one', 'One-way: one group per column (or values + a text group column)'], ['two', 'Two-way: a value column and two factor columns']] },
+    const f = form([{ key: 'kind', label: 'Design', type: 'select', options: [['one', 'One-way: one group per column (or values + a text group column)'], ['rm', 'Repeated measures: one column per condition, one row per subject'], ['two', 'Two-way: a value column and two factor columns']] },
+      { key: 'rmPost', label: 'Compare the conditions in pairs (paired t-tests, Holm)', type: 'check', value: true, show: v => v.kind === 'rm' },
       { key: 'welch', label: "Also Welch's ANOVA (unequal variances)", type: 'check', value: true, show: v => v.kind === 'one' },
       { key: 'post', label: 'Compare the pairs (post hoc)', type: 'check', value: true, show: v => v.kind === 'one' },
       { key: 'val', label: 'Values', type: 'select', options: c.sheet.columns.filter(x => x.type !== 'text').map(x => [x.id, label(x)]), show: v => v.kind === 'two' },
@@ -629,6 +717,24 @@
       if (v.welch) { const w = S.welchAnova(groups); blocks.push(kv([["Welch's ANOVA", 'F = ' + num(w.f) + ' (' + num(w.df1) + ', ' + num(w.df2) + '), p = ' + pval(w.p)]])); }
       if (v.post && res.pairs.length) blocks.push(table(['Pair', 'Mean difference', 'Tukey q', 'p (Tukey)', 'p (Bonferroni)', 'Significant'], res.pairs.map(p => [p.a + ' − ' + p.b, p.diff, p.q, pval(p.pTukey), pval(p.pBonferroni), p.pTukey < alpha ? 'yes' : 'no'])));
       app.commit('ANOVA', () => log('One-way ANOVA', blocks, c.book.name));
+    } else if (v.kind === 'rm') {
+      if (cols.length < 2) throw new Error('Select one column per condition (at least two).');
+      const res = S.rmAnova(cols.map(col => Array.from(D.numbers(col)))), blocks = [];
+      blocks.push(table(['Condition', 'Mean'], cols.map((col, j) => [label(col), res.means[j]])));
+      blocks.push(table(['Source', 'DF', 'Sum of squares', 'Mean square', 'F', 'p'], [['Conditions', res.df1, res.ssCond, res.ssCond / res.df1, res.F, pval(res.p)], ['Subjects', res.n - 1, res.ssSubj, res.ssSubj / (res.n - 1), '', ''], ['Error', res.df2, res.ssErr, res.ssErr / res.df2, '', '']]));
+      const sph = [['Greenhouse–Geisser ε', res.gg], ['p (Greenhouse–Geisser)', pval(res.pGG)], ['Huynh–Feldt ε', res.hf], ['p (Huynh–Feldt)', pval(res.pHF)]];
+      if (res.mauchly) sph.unshift(["Mauchly's W", res.mauchly.W], ['Sphericity test p', pval(res.mauchly.p)]);
+      blocks.push(kv([['Subjects (complete rows)', res.n]].concat(sph)));
+      const pUse = res.mauchly && res.mauchly.p < alpha ? res.pGG : res.p;
+      if (res.mauchly && res.mauchly.p < alpha) blocks.push(txt('Sphericity is rejected (Mauchly p < ' + alpha + '): the Greenhouse–Geisser p is used.'));
+      blocks.push(conclude(pUse, 'The conditions differ', 'No evidence that the conditions differ', alpha));
+      if (v.rmPost && cols.length > 2) {
+        const pairs = [];
+        for (let a = 0; a < cols.length; a++) for (let b = a + 1; b < cols.length; b++) { const t = S.tPaired(Array.from(D.numbers(cols[a])), Array.from(D.numbers(cols[b]))); pairs.push({ a, b, t }); }
+        const adj = S.adjustP(pairs.map(q => q.t.p), 'holm');
+        blocks.push(table(['Pair', 'Mean difference', 't', 'p', 'p (Holm)', 'Significant'], pairs.map((q, i) => [label(cols[q.a]) + ' − ' + label(cols[q.b]), q.t.meanDiff !== undefined ? q.t.meanDiff : q.t.mean, q.t.t, pval(q.t.p), pval(adj[i]), adj[i] < alpha ? 'yes' : 'no'])));
+      }
+      app.commit('ANOVA', () => log('Repeated-measures ANOVA', blocks, c.book.name));
     } else {
       const col = id => c.sheet.columns.find(x => x.id === id);
       const res = S.anova2(Array.from(D.numbers(col(v.val))), col(v.fa).data.map(x => D.cellText(col(v.fa), x)), col(v.fb).data.map(x => D.cellText(col(v.fb), x)), v.inter);
@@ -653,7 +759,15 @@
     else if (v.kind === 'sign') { res = S.signTest(a, b); rows = [['Pairs', res.n], ['Positive', res.positive], ['Negative', res.negative], ['p', pval(res.p)]]; }
     else if (v.kind === 'kruskal') { res = S.kruskal(groupsOf(c, cols)); rows = [['N', res.n], ['H', res.h], ['DF', res.df], ['p', pval(res.p)]]; }
     else { res = S.friedman(cols.map(col => Array.from(D.numbers(col)))); rows = [['Blocks', res.n], ['Q', res.q], ['DF', res.df], ['p', pval(res.p)]]; }
-    app.commit('Nonparametric test', () => log(res.test, [kv(rows), conclude(res.p, 'The samples differ', 'No evidence that the samples differ', alpha)], c.book.name));
+    const blocks = [kv(rows), conclude(res.p, 'The samples differ', 'No evidence that the samples differ', alpha)];
+    if (v.kind === 'kruskal') {
+      const gs = groupsOf(c, cols);
+      if (gs.length > 2) {
+        const dn = S.dunn(gs.map(g => g.values), 'holm');
+        blocks.push(txt("Dunn's test (pairs of groups, Holm-adjusted p):"), table(['Pair', 'Mean rank difference', 'z', 'p', 'p (Holm)', 'Significant'], dn.pairs.map(q => [gs[q.a].name + ' − ' + gs[q.b].name, q.diff, q.z, pval(q.p), pval(q.pAdj), q.pAdj < alpha ? 'yes' : 'no'])));
+      }
+    }
+    app.commit('Nonparametric test', () => log(res.test, blocks, c.book.name));
   }
   async function correlationDialog() {
     const c = sheetCtx(), cols = numCols(c, 2);
@@ -831,5 +945,9 @@
     if (!fn) throw new Error('Unknown action: ' + name);
     return fn();
   }
-  BP.analysis = { run, ACTIONS, setColumnValues: (a, book, sheet, col) => { app = a; return setColumnValues(book, sheet, col); }, curves: a => { app = a; return curves(); } };
+  /** The building blocks of the dialogs, for the dialogs of other files (analysis-more.js): they act on the app given to
+   *  the last run(). */
+  const helpers = { sheetCtx, numCols, curves, xyOf, sheetOfCol, newBook, addCols, refOf, refOfCol, addPlot, kv, table, txt, conclude, log, previewSvg, setSvg, groupsOf, label, fitBlocks, applyFit,
+    curveField, rangeFields, rangeOf, dataHash, updateFitOutputs, app: () => app };
+  BP.analysis = { run, ACTIONS, helpers, refits, extend: actions => Object.assign(ACTIONS, actions), setColumnValues: (a, book, sheet, col) => { app = a; return setColumnValues(book, sheet, col); }, curves: a => { app = a; return curves(); } };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

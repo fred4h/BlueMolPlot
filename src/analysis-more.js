@@ -87,6 +87,7 @@
         app().project.fits = Array.isArray(app().project.fits) ? app().project.fits : [];
         const rec = Object.assign({ id: U.uid('fit'), name: res.name, label: chosen.map(c => c.name).join(', '), out }, recipe);
         rec.hash = H().dataHash(rec);
+        rec.last = H().lastOf(res);
         app().project.fits.push(rec);
         app().project.log[app().project.log.length - 1].fitId = rec.id;
       }
@@ -116,6 +117,7 @@
     const data = r.src.map(s => H().xyOf({ yCol: D.colOf(app().project, s.y), xCol: s.x ? D.colOf(app().project, s.x) : null }, s.range));
     const names = r.src.map(s => label(D.colOf(app().project, s.y)));
     const res = runGlobal(r.method, data, names);
+    r.last = H().lastOf(res);
     (r.out.plots || []).forEach((o, i) => {
       const g = D.win(app().project, o.graph), pl = g && [].concat(...g.layers.map(L => L.plots)).find(q => q.id === o.plot);
       if (pl && res.sets[i]) { pl.data.fn = res.sets[i].formula; pl.data.range = U.extent(res.sets[i].x); }

@@ -486,6 +486,11 @@
     for (const f of list) {
       let rd;
       try { rd = await readFile(f); } catch (e) { toast('Could not read ' + f.name + ': ' + e.message, 'error'); continue; }
+      // an analysis template: a fresh copy of it joins the project
+      if (BP.batch && BP.batch.isTemplate(rd.name, rd.bytes)) {
+        try { BP.batch.openTemplate(app, rd.name, rd.bytes); } catch (e) { report(e); toast(rd.name + ': ' + (e.message || String(e)), 'error'); }
+        continue;
+      }
       if (isProject(rd.name, rd.bytes)) {
         if (!(await confirmDiscard())) return;
         try { setProject(D.parseProject(rd.bytes), { name: rd.name, fileId: rd.fileId || null, handle: f.handle || null }); toast('Opened ' + rd.name, 'ok'); }
@@ -925,6 +930,9 @@
         { label: 'Save project', kbd: 'Ctrl+S', icon: 'i-save', act: () => app.saveProject() },
         { label: 'Save project as…', kbd: 'Ctrl+Shift+S', act: () => app.saveProject(true) },
         { sep: true },
+        { label: 'Save as analysis template…', disabled: need('book'), act: () => app.run('saveTemplate') },
+        { label: 'New from analysis template…', act: () => app.run('newFromTemplate') },
+        { sep: true },
         { label: 'Export worksheet…', disabled: need('book'), act: () => exportSheet() },
         { label: 'Export graph…', kbd: 'Ctrl+E', disabled: need('graph'), icon: 'i-export', act: () => app.exportGraph() },
         { label: 'Copy graph as a picture', disabled: need('graph'), act: () => app.copyGraph() }] },
@@ -992,7 +1000,9 @@
         { label: 'Free-energy profile (one CV)…', disabled: need('book'), act: () => app.run('fes1') },
         { label: 'Free-energy map (two CVs)…', disabled: need('book'), act: () => app.run('fes2') },
         { label: 'Block averaging (error of the mean)…', disabled: need('book'), act: () => app.run('blockAverage') },
-        { label: 'WHAM (umbrella sampling)…', disabled: need('book'), act: () => app.run('wham') }] },
+        { label: 'WHAM (umbrella sampling)…', disabled: need('book'), act: () => app.run('wham') },
+        { head: 'Batch' },
+        { label: 'Batch processing (one template, many files)…', act: () => app.run('batch') }] },
       { label: 'Statistics', items: () => [
         { label: 'Descriptive statistics', icon: 'i-stats', disabled: need('book'), act: () => app.run('statsColumns') },
         { label: 'Statistics on rows…', disabled: need('book'), act: () => app.run('statsRows') },

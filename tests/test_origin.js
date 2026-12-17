@@ -67,7 +67,7 @@ function curveRecord(o) {
   if (o.symbolColor) f.push([0x132, 'bytes', o.symbolColor]);
   return B(block(rec(0x170, f)), END);
 }
-const axisParams = (minorGrid, majorGrid, labels1, line1, labels2, line2) => B(...[minorGrid, majorGrid, labels1, line1, labels2, line2].map(v => block(rec(0x30, [[0x26, 'u8', v]]))), END);
+const axisParams = (minorGrid, majorGrid, labels1, line1, labels2, line2, tickSize) => B(...[minorGrid, majorGrid, labels1, line1, labels2, line2].map((v, k) => block(rec(0x30, [[0x26, 'u8', v]].concat(k === 2 && tickSize ? [[0x15, 'u16', tickSize]] : [])))), END);
 function layer(header, annotations, curves, axes) {
   return B(block(header), ...annotations, END, ...curves, END, END /* axis breaks */, ...(axes || [END, END, END]));
 }
@@ -94,7 +94,7 @@ function sampleOpj() {
   parts.push(END);
   // windows: the workbook Data (with long names, units, a formula), the matrix, a graph
   parts.push(windowHeader('Data', { label: 'Measured data', l: 20, t: 30, r: 520, b: 330 }));
-  parts.push(layer(rec(0x110, [[0xD2, 'str', 'Readings']]), [annotation('B', 0x00, { d1: rec(0x3E, [[0, 'str', 'col(A)*2']]) })],
+  parts.push(layer(rec(0x110, [[0xD2, 'str', 'Readings']]), [annotation('B', 0x00, { d1: rec(0x3E, [[0, 'str', 'col(A)*2']]) }), annotation('D', 0x00, { d1: rec(0x3E, [[0, 'str', '(3 - Abs(col(A) - 3)) / 10']]) })],
     [columnRecord('A', 3, 0x09, 'Time\r\ns\r\nstart of run'), columnRecord('B', 0, 0x09, 'Signal\r\nmV@${hidden}'), columnRecord('C', 0, 0x09, ''), columnRecord('D', 2, 0x00, '')]));
   parts.push(END);
   parts.push(windowHeader('Two', { label: '' }));
@@ -108,8 +108,8 @@ function sampleOpj() {
     [0x71, 'i16', 600], [0x73, 'i16', 300], [0x75, 'i16', 2800], [0x77, 'i16', 2100]]);
   parts.push(windowHeader('Graph1', { width: 3300, height: 2550, template: 'LINESYMB', label: 'Calibration', state: 2, l: 300, t: 40, r: 900, b: 500 }));
   parts.push(layer(lh, [
-    annotation('XB', 0x00, { text: '%(?X)' }), annotation('YL', 0x00, { text: '\\i(I) (\\g(m)A\\+(2))' }), annotation('YR', 0x00, { text: 'hidden title', attach: 0x32 }),
-    annotation('Legend', 0x00, { text: '\\l(1) %(1)\r\n\\l(3) My fit' }),   // Origin counts the error bars (curve 2) too
+    annotation('XB', 0x00, { text: '%(?X)' }), annotation('YL', 0x00, { text: '\\i(I) (\\g(m)A\\+(2))', d1: rec(0x3E, [[4, 'u8', 30]]) }), annotation('YR', 0x00, { text: 'hidden title', attach: 0x32 }),
+    annotation('Legend', 0x00, { text: '\\l(1) %(1)\r\n\\l(3) My fit', d1: rec(0x3E, [[4, 'u8', 20]]) }),   // Origin counts the error bars (curve 2) too
     annotation('Text1', 0x00, { text: 'Run \\b(7)', l: 1650, t: 255, r: 2400, b: 400, color: [0, 0, 255, 1] }),
     annotation('Arrow', 0x22, { attach: 0x22, d1: rec(0x78, [[0, 'u8', 2], [0x11, 'u8', 2], [0x13, 'u16', 1000], [0x20, 'f64', 1], [0x28, 'f64', 3], [0x40, 'f64', 10], [0x48, 'f64', 50]]) })
   ], [
@@ -117,7 +117,7 @@ function sampleOpj() {
     curveRecord({ y: 4, x: 1, type: 231 }),
     curveRecord({ y: 6, type: 200, lineStyle: 1, lineColor: [0, 128, 0, 1] }),
     curveRecord({ y: 3, x: 1, type: 203 })
-  ], [axisParams(0, 0x40, 0x40, 0x40, 0, 0x40), axisParams(0, 0, 0x40, 0x40, 0, 0x40), END]));
+  ], [axisParams(0, 0x40, 0x40, 0x40, 0, 0x40, 18), axisParams(0, 0, 0x40, 0x40, 0, 0x40), END]));
   parts.push(END, END);   // the graph's layers end, then the windows end
   // parameters (none: an empty name, then an empty record), notes (one, and the results log), the project tree
   parts.push(Buffer.from([0, 0, 0, 0, 10]), END);
@@ -141,7 +141,11 @@ check('opj: column roles', A && A.role === 'X' && Bc.role === 'Y' && Dc.role ===
 check('opj: long name, units, comments', A.longName === 'Time' && A.units === 's' && A.comments === 'start of run', [A.longName, A.units, A.comments]);
 check('opj: hidden options are dropped', Bc.longName === 'Signal' && Bc.units === 'mV', [Bc.longName, Bc.units]);
 check('opj: numbers and missing values', near(Bc.data[0], 2.5) && Number.isNaN(Bc.data[1]) && near(Bc.data[4], 10.5), Bc.data);
-check('opj: column formula kept in the comments', /Origin formula: col\(A\)\*2/.test(Bc.comments), Bc.comments);
+check('opj: a column formula that does not give the column\'s values stays in the comments', /Origin formula: col\(A\)\*2/.test(Bc.comments) && !Bc.formula, [Bc.comments, Bc.formula]);
+check('opj: a column formula that gives Origin\'s values becomes a kept formula', Dc.formula === '(3 - abs(col(A) - 3)) / 10' && !/Origin formula/.test(Dc.comments), [Dc.formula, Dc.comments]);
+check('opj: … and Origin formulas BluePlot cannot use are counted', p.importInfo.warnings.some(w => /1 Origin column formula uses/.test(w)), p.importInfo.warnings);
+check('opj: LabTalk to BluePlot formulas', O.originFormula('Col(A)*2 + wcol(2)', ['A', 'B']) === 'col(A)*2 + B' && O.originFormula('max(col(B)) - Min(A)', ['A', 'B']) === 'maxof(col(B)) - minof(A)' && O.originFormula('nint(A)+int(B)', []) === 'round(A)+trunc(B)'
+  && O.originFormula('col(A)*$(x)', []) === null && O.originFormula('[Book2]Sheet1!A', []) === null && O.originFormula('rnd()', []) === null && O.originFormula('A=1;B', []) === null && O.originFormula('wcol(9)', ['A']) === null);
 check('opj: text & numeric cells', C.data[0] === 'low' && C.data[2] === 3 && C.data[4] === 'top', C.data);
 check('opj: plain doubles', near(Dc.data[2], 0.3) && Dc.data.length === 5);
 const two = p.windows.find(w => w.name === 'Two');
@@ -162,6 +166,7 @@ check('opj: window places kept', book.geom.x === 20 && book.geom.y === 30 && boo
 const g = p.windows.find(w => w.kind === 'graph');
 check('opj: graph label', g && g.label === 'Calibration');
 check('opj: page keeps the shape of Origin\'s page', g.page.width === 160 && Math.abs(g.page.height - 124) <= 1, g.page);
+check('opj: text sizes: the tick labels set the page\'s size; a title and the legend keep their own', g.page.fontSize === 11.5 && g.layers[0].axes.y.titleSize === 17 && !g.layers[0].axes.x.titleSize && g.layers[0].legend.size === 11.5, [g.page.fontSize, g.layers[0].axes.y.titleSize, g.layers[0].axes.x.titleSize, g.layers[0].legend.size]);
 const L = g.layers[0];
 check('opj: axis ranges', !L.axes.x.auto && L.axes.x.min === 0 && L.axes.x.max === 6 && L.axes.x.step === 1, L.axes.x);
 check('opj: log y axis', L.axes.y.scale === 'log10' && L.axes.y.min === 1 && L.axes.y.max === 100, L.axes.y);
@@ -293,7 +298,7 @@ function sampleOpju() {
 }
 const u = O.parse(sampleOpju(), 'spectra.opju');
 check('opju: version', /Origin 2019/.test(u.importInfo.version) && /\.opju/.test(u.importInfo.version), u.importInfo.version);
-check('opju: says what is not read', /graphs, notes and folders of this .opju file could not be read/.test(u.importInfo.warnings[0] || ''), u.importInfo.warnings);
+check('opju: says what is not read', /The graphs of this \.opju file could not be read/.test(u.importInfo.warnings[0] || ''), u.importInfo.warnings);
 const ub = u.windows.find(w => w.name === 'Book1');
 check('opju: workbook from the dataset names', ub && ub.sheets[0].columns.map(c => c.name).join() === 'A,B,C,D', ub && ub.sheets[0].columns.map(c => c.name));
 const [ua, ubb, uc, ud] = ub.sheets[0].columns;
@@ -358,6 +363,18 @@ function sampleOpjuGraph() {
   const axisList = flags => B(...flags.map(v => Z(rec(519, [[0x26, 'u8', v], [0x16A, 'bytes', auto]]))), [0, 0, 0, 0, 0, 10]);
   parts.push(axisList([0, 0x40, 0x40, 0x40, 0, 0]), axisList([0, 0, 0x40, 0x40, 0, 0]), axisList([0, 0, 0, 0, 0, 0]));
   parts.push(Buffer.from([0, 0, 0, 0, 0, 10]));
+  // the notes: the results log (no place) and a note, each a header of 104 bytes, its name and its text
+  parts.push(Buffer.from([0, 0, 0, 0, 10, 0]));
+  parts.push(Z(rec(104, [[16, 'f64', 45000.25]])), P(Buffer.from('ResultsLog\0')), P(Buffer.from('Fit report\0')));
+  parts.push(Z(rec(104, [[0, 'i32', 40], [4, 'i32', 50], [8, 'i32', 400], [12, 'i32', 300], [16, 'f64', 45000.5]])), P(Buffer.from('ReadMe\0')), P(Buffer.from('Line one\r\nLine two\0')));
+  parts.push(Buffer.from([0, 0, 0, 0, 0, 0, 10]));
+  // the project tree: the root (the note), "Data" (active: the workbook and the graph), "Empty"
+  const zig = n => varint(2 * n);
+  const folder = (name, active, files, subs) => B(Z(rec(32, [[2, 'u8', active ? 1 : 0], [16, 'f64', 45000.75], [24, 'f64', 45000.875]])), [0], block(Buffer.from(name + '\0', 'latin1')),
+    [4, 7, 1, 0x47, 0xC0, 0x11, 1, 1, 0x9C, 10], [0], P(Buffer.from([0xA1, 1, 0x64, 0x80])), P(Buffer.from([0x75, 0x62])),
+    zig(files.length), ...files.map(([type, id]) => B([0], Z(rec(8, [[0, 'u32', type], [4, 'u32', id]])), [0])), zig(subs.length), ...subs);
+  parts.push(Z(rec(16, [[0, 'u32', 7]])), folder('graph', false, [[0x100000, 0]], [folder('Data', true, [[0, 0], [0, 1]], []), folder('Empty', false, [], [])]));
+  parts.push(Buffer.from([0, 3, 0, 0, 0, 10]));
   return B(...parts);
 }
 {
@@ -377,7 +394,11 @@ function sampleOpjuGraph() {
     check('opju windows: grids from the axis records', GL.axes.x.grid === true && GL.axes.y.grid === false && !GL.axes.x.minorGrid, [GL.axes.x.grid, GL.axes.y.grid]);
     check('opju windows: the legend where Origin put it', GL.legend.show && GL.legend.always && GL.legend.pos === 'custom' && near(GL.legend.x, 0.75, 1e-9) && near(GL.legend.y, 0.75, 1e-9), GL.legend);
   }
-  check('opju windows: says that graphs are read', /reads the workbooks, matrices and graphs/.test(q.importInfo.warnings[0] || ''), q.importInfo.warnings);
+  check('opju: folders from the project tree', q.folders.map(f => f.name).join() === 'Project,Data,Empty' && q.windows.filter(w => w.kind !== 'note').every(w => (q.folders.find(f => f.id === w.folder) || {}).name === 'Data'), [q.folders.map(f => f.name), q.windows.map(w => w.name + '@' + w.folder)]);
+  const nt = q.windows.find(w => w.kind === 'note');
+  check('opju: notes, with their place in the tree', nt && nt.name === 'ReadMe' && nt.text === 'Line one\nLine two' && nt.folder === 'root', nt);
+  check('opju: the results log', q.log && q.log[0] && /Fit report/.test(q.log[0].blocks[0].text), q.log);
+  check('opju windows: says that graphs are read', /reads the workbooks, matrices, graphs/.test(q.importInfo.warnings[0] || ''), q.importInfo.warnings);
 }
 
 // ---------------------------------------------------------------- Origin's text escapes

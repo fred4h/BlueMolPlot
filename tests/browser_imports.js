@@ -65,13 +65,14 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   ws = await windows();
   check('Origin .opju: workbooks with data', ws.some(w => w.name === 'Book1' && w.open) && ws.some(w => w.kind === 'matrix'), ws);
   check('Origin .opju: data', await ev(() => BP.app.project.windows.find(w => w.name === 'Book1').sheets[0].columns[3].data.join() === 'Ana,Bruno,Ana,Ana'));
-  check('Origin .opju: the report says what is not read', /notes and folders/.test(await lastLog()), await lastLog());
+  check('Origin .opju: the report says what is not read', /graphs of this \.opju file could not be read/.test(await lastLog()), await lastLog());
   await open('graph.opju', FIX('origin_graph.opju'));
   await page.waitForTimeout(400);
   ws = await windows();
   check('Origin .opju: the graph opens', ws.some(w => w.name === 'Graph1' && w.kind === 'graph' && w.open), ws);
   check('Origin .opju: the graph is drawn with its curves', await page.locator('.mdiwin.active .gcanvas').count() === 1 && (await ev(() => BP.app.project.windows.find(w => w.name === 'Graph1' && w.kind === 'graph').layers[0].plots.map(p => p.name).join())) === 'first run,second run');
-  check('Origin .opju: the report says the graphs were read', /reads the workbooks, matrices and graphs/.test(await lastLog()), await lastLog());
+  check('Origin .opju: the report says the graphs were read', /reads the workbooks, matrices, graphs/.test(await lastLog()), await lastLog());
+  check('Origin .opju: folders and notes', await ev(() => BP.app.project.folders.some(f => f.name === 'Data') && BP.app.project.windows.some(w => w.kind === 'note' && w.name === 'ReadMe')));
 
   // graphs that come with files: QtiPlot 1.x (XML), Excel charts, a GROMACS .xvg
   await open('rmsd127.qti', FIX('qtiplot_127_sample.qti'));

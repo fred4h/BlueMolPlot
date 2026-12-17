@@ -3,8 +3,8 @@
  * .opj  (Origin 4 to Origin 2022b): workbooks with all their sheets and columns (long names, units, comments, roles,
  *       formulas), matrices, notes, the results log, graphs (layers, curves, axes, titles, legends, text and lines),
  *       the project's folders and the window places.
- * .opju (Origin 2018 and later): the workbooks and matrices with their data, the columns' labels and the graphs (see
- *       ".opju" below); notes and folders of .opju files are not read yet.
+ * .opju (Origin 2018 and later): the workbooks and matrices with their data, the columns' labels, the graphs, notes and
+ *       folders (see ".opju" below).
  *
  * Origin's file format is not published. This reader is an independent implementation written from the descriptions
  * of the file layout gathered by the liborigin project (block framing, record offsets and codes) and, for .opju, from
@@ -407,6 +407,7 @@
     if (ctx.log.trim()) p.log = [{ id: U.uid('r'), title: 'Origin results log', time: new Date().toISOString(), blocks: [{ t: 'text', text: ctx.log.replace(/\r\n?/g, '\n').trim() }] }];
     for (const [what, n] of Object.entries(ctx.skipped)) ctx.warnings.push('Not imported: ' + n + ' ' + what + '.');
     if (ctx.opjuNote) ctx.warnings.unshift(ctx.opjuNote);
+    if (out.formulasLeft) ctx.warnings.push(out.formulasLeft + ' Origin column formula' + (out.formulasLeft > 1 ? 's use' : ' uses') + ' what BluePlot formulas do not have (or gave other values here); ' + (out.formulasLeft > 1 ? 'they are' : 'it is') + ' in the column comments.');
     if (out.closed) ctx.warnings.push(out.closed + ' window' + (out.closed > 1 ? 's start' : ' starts') + ' closed (they are in the project explorer): ' + (out.folderClosed ? 'Origin shows the windows of the active folder only' : 'opening every window of a large project at once would be slow') + '.');
     fitPlaces(p);
     const open = p.windows.filter(w => w.geom && w.geom.open);
@@ -475,6 +476,42 @@
     const parts = t.split(/\r\n|\r|\n/);
     return { longName: (parts[0] || '').trim(), units: (parts[1] || '').trim(), comments: parts.slice(2).join('\n').trim() };
   }
+  /** An Origin column formula (LabTalk) as a BluePlot formula, or null when it uses what BluePlot's formulas do not have
+   *  (scripts, substitutions, other workbooks). The caller keeps it only if it gives Origin's own values again. */
+  const LABTALK = { nint: 'round', int: 'trunc', total: 'sum', stddev: 'sd', degrees: 'deg', radians: 'rad', sqr: null, rnd: null, ran: null, grnd: null };
+  function originFormula(src, names) {
+    let f = String(src || '').trim();
+    if (!f || /[;$%{}#@\\\r\n]|::|!/.test(f.replace(/!=/g, '')) || /\[[^\]]*\]\s*[A-Za-z]/.test(f)) return null;
+    let bad = false;
+    f = f.replace(/\bwcol\(\s*(\d+)\s*\)/gi, (m, k) => { const n = names[+k - 1]; if (!n) bad = true; return n || ''; });
+    // min and max of one dataset are its smallest and largest values
+    f = f.replace(/\b(min|max)\(\s*(col\([^()]*\)|[A-Z]{1,3})\s*\)/gi, (m, fn, a) => (fn.toLowerCase() === 'min' ? 'minof(' : 'maxof(') + a + ')');
+    f = f.replace(/\b([A-Za-z_]\w*)(?=\s*\()/g, (m, fn) => { const k = fn.toLowerCase(); if (k in LABTALK) { if (!LABTALK[k]) bad = true; return LABTALK[k] || fn; } return /^col$/i.test(fn) ? 'col' : BP.formula && BP.formula.FUNCTIONS.includes(k) ? k : fn; });
+    return bad ? null : f;
+  }
+  /** Columns with Origin formulas get them as kept BluePlot formulas when these give the same values as Origin. */
+  function keepFormulas(out, sheet, list) {
+    if (!list.length || !BP.formula) return;
+    const names = sheet.columns.map(c => c.name);
+    for (const { col, formula } of list) {
+      const f = originFormula(formula, names);
+      if (f === null) { out.formulasLeft = (out.formulasLeft || 0) + 1; continue; }
+      // computed on a copy of the sheet: the formula must work and give back Origin's values
+      const copy = { columns: sheet.columns.map(c => Object.assign({}, c, { data: c.data.slice(), formula: c === col ? f : '' })) };
+      let ok = false;
+      try {
+        const res = D.recalc(copy, [col.id]);
+        const got = copy.columns[sheet.columns.indexOf(col)].data, want = col.data;
+        ok = res && res.done.includes(col.name) && !Object.keys(res.errors || {}).length && want.length > 0 && got.length >= want.length && want.every((v, i) => {
+          const g = got[i];
+          if (typeof v !== 'number' || !isFinite(v)) return typeof g !== 'number' || !isFinite(g) || v === g;
+          return typeof g === 'number' && Math.abs(g - v) <= 1e-9 * Math.max(1, Math.abs(v));
+        });
+      } catch (e) { ok = false; }
+      if (ok) { col.formula = f; col.comments = col.comments.split('\n').filter(l => !/^Origin formula: /.test(l)).join('\n'); out.formulasKept = (out.formulasKept || 0) + 1; }
+      else out.formulasLeft = (out.formulasLeft || 0) + 1;
+    }
+  }
   const JULIAN_UNIX = 2440587.5;
   function buildBook(out, entry, w) {
     const { p, ctx } = out;
@@ -489,7 +526,7 @@
       let cols = list.slice();
       if (order.length >= cols.length && cols.every(c => order.includes(c.col))) cols.sort((a, b) => order.indexOf(a.col) - order.indexOf(b.col));
       const sname = (L && L.h.n > 0xD2 && L.h.str(0xD2, 32)) || 'Sheet' + si;
-      const sheet = D.newSheet(sname, 0);
+      const sheet = D.newSheet(sname, 0), formulas = [];
       cols.forEach((ds, j) => {
         const ci = info.get(ds.col) || {};
         const { longName, units, comments } = splitComment(ci.comment);
@@ -507,9 +544,11 @@
         if (f === 0x02 || f === 0x32) com = (com ? com + '\n' : '') + 'Origin time column: the values are fractions of a day.';
         const role = ci.role || (L ? 'none' : j === 0 ? 'X' : 'Y');
         const col = D.addColumn(sheet, { name: ds.col, longName, units, comments: com, role, type, data });
+        if (ci.formula && type === 'num') formulas.push({ col, formula: ci.formula });
         if (comments) out.legends.set(col, comments.split('\n')[0].trim());
         pending.push({ ds, sheet, col });
       });
+      keepFormulas(out, sheet, formulas);
       // Origin's analysis reports: their cells are links into a results tree that is not part of the data
       const cells = sheet.columns.flatMap(c => c.data.filter(v => typeof v === 'string' && v !== ''));
       if (cells.length >= 2 && cells.filter(v => /^cell:\/\//.test(v)).length >= cells.length / 2) { skip(ctx, 'report sheets (Origin\'s analysis reports; their links into Origin\'s results tree cannot be followed)'); pending.splice(pending.length - sheet.columns.length, sheet.columns.length); return; }
@@ -569,9 +608,9 @@
       // Origin's text sizes are meant for pages that are drawn smaller than they are
       const dpi = ctx.version >= 9.6 ? 600 : 300, mw = W / dpi * 25.4, mh = H / dpi * 25.4;
       const k = mw > 180 ? 160 / mw : 1;
-      if (mw >= 30 && mw <= 1200 && mh >= 20 && mh <= 1200) { g.page.width = Math.round(mw * k); g.page.height = Math.round(Math.max(40, Math.min(400, mh * k))); }
-      else { g.page.width = 150; g.page.height = Math.round(Math.max(60, Math.min(260, 150 * H / W))); }
-    }
+      if (mw >= 30 && mw <= 1200 && mh >= 20 && mh <= 1200) { g.page.width = Math.round(mw * k); g.page.height = Math.round(Math.max(40, Math.min(400, mh * k))); out.textScale = g.page.width / mw; }
+      else { g.page.width = 150; g.page.height = Math.round(Math.max(60, Math.min(260, 150 * H / W))); out.textScale = 0.6; }
+    } else out.textScale = 0.6;
     g.layers = [];
     // every Origin layer, with the BluePlot layer its curves went to (a layer drawn on top of the first one, with the
     // same place and x range, becomes the first layer's right y axis)
@@ -589,6 +628,10 @@
       b.target = Ly;
       g.layers.push(Ly);
     }
+    // text sizes: Origin's points on its page, at the scale the page came down to; the tick labels set the page's size
+    const tick = built.map(b => b.tickSize).find(v => v >= 4 && v <= 300);
+    if (tick) g.page.fontSize = Math.max(5, Math.min(30, Math.round(tick * out.textScale / 0.9 * 2) / 2));
+    out.pageFont = g.page.fontSize || 10;
     // texts: titles, legends, labels and lines, now that every curve has its name
     const curveAt = (li, k) => { const b = built[li]; return b && b.curves[k - 1] ? b.curves[k - 1] : null; };
     built.forEach((b, li) => texts(out, w, b, (layer, k) => curveAt(layer === null ? li : layer - 1, k)));
@@ -648,7 +691,8 @@
     if (Ly.plots.some(pl => pl.type === 'scatter3d' || pl.type === 'line3d' || pl.type === 'surface')) Ly.type = '3d';
     if (right && ax.y.show !== false) { ax.y2.show = true; Object.assign(ax.y2, { auto: ax.y.auto, min: ax.y.min, max: ax.y.max, scale: ax.y.scale, reverse: ax.y.reverse }); }
     else if (right) { ax.y.show = true; ax.y.opposite = true; }   // the y axis on the right side only
-    return { Ly, curves, annotations: L.annotations, rect: { l: h.i16(0x71), t: h.i16(0x73), r: h.i16(0x75), b: h.i16(0x77) } };
+    const tickSize = ap[0].length >= 3 && ap[0][2].n > 0x16 ? ap[0][2].u16(0x15) : 0;
+    return { Ly, curves, annotations: L.annotations, tickSize, rect: { l: h.i16(0x71), t: h.i16(0x73), r: h.i16(0x75), b: h.i16(0x77) } };
   }
 
   const SKIP_TEXT = /^(PL|PR|PB|PT|SL|SR|SB|ST|OL|OR|OB|OT|3D|ZF|ZB|X1|X2|Y1|Y2|__.*|_\d+|ZCOLORS|SPECTRUM1|&0|DelData|vline|hline|VLine|HLine|sLine|sline|Template.*)$/;
@@ -665,6 +709,8 @@
       return null;
     };
     const W = w.width > 0 ? w.width : 1, H = w.height > 0 ? w.height : 1;
+    /** a text's size (byte 4 of its second record, in points on Origin's page) at BluePlot's scale, or null */
+    const sizeOf = a => { const v = a.d1 && a.d1.n > 5 ? a.d1.u8(4) : 0; return v >= 4 && v <= 200 ? Math.round(v * (out.textScale || 0.6) * 2) / 2 : null; };
     const list = [];
     const walk = l => { for (const a of l) { if (a.group) walk(a.group); else list.push(a); } };
     walk(b.annotations);
@@ -679,12 +725,17 @@
         else if (k === 'x2') { if (!ax.x.title) A = ax.x; }
         else if (k === 'y2') { if (ax.y2.show) A = ax.y2; else if (!ax.y.title) A = ax.y; }
         else A = ax[k];
-        if (A) { A.title = t; const tc = textColor(a.h); if (tc) A.titleColor = tc; }
+        if (A) {
+          A.title = t; const tc = textColor(a.h); if (tc) A.titleColor = tc;
+          const sz = sizeOf(a);
+          if (sz && Math.abs(sz - out.pageFont * 1.05) > 0.6) A.titleSize = sz;   // only when it differs from the page's own
+        }
         continue;
       }
       const r = { l: a.h.i16(0x03), t: a.h.i16(0x05), r: a.h.i16(0x07), b: a.h.i16(0x09) };
       if (/^legend$/i.test(name)) {
         legend(Ly, decode(a.d2, 0, a.d2.length), subst, curveAt);
+        { const sz = sizeOf(a); if (sz) Ly.legend.size = sz; }
         // where Origin put it: its corner inside the layer's frame (both in page units)
         const f = b.rect;
         const pw = w.width > 0 ? w.width : Infinity, ph = w.height > 0 ? w.height : Infinity;
@@ -702,7 +753,8 @@
         if (!t) continue;
         const lines = t.split('\n').filter(x => x.trim());
         const lh = lines.length ? (r.b - r.t) / lines.length : 0;
-        lines.forEach((line, k) => Ly.annotations.push({ id: U.uid('a'), type: 'text', coords: 'page', x: Math.max(0, Math.min(1, r.l / W)), y: Math.max(0.02, Math.min(1, (r.t + lh * (k + 0.8)) / H)), text: line, color: col }));
+        const sz = sizeOf(a);
+        lines.forEach((line, k) => Ly.annotations.push(Object.assign({ id: U.uid('a'), type: 'text', coords: 'page', x: Math.max(0, Math.min(1, r.l / W)), y: Math.max(0.02, Math.min(1, (r.t + lh * (k + 0.8)) / H)), text: line, color: col }, sz ? { size: sz } : {})));
       } else if (kind === 0x22) {
         const d1 = a.d1;
         const arrows = d1.u8(0x11), width = d1.n > 0x14 ? d1.u16(0x13) / 500 : 1;
@@ -951,8 +1003,12 @@
     let graphs = 0;
     try { readOpjuWindows(ctx, u8, pos); graphs = ctx.windows.filter(w => w.kind === 'graph').length; }
     catch (e) { ctx.windows = []; ctx.warnings.push('The windows of this .opju project could not be read (' + e.message + '); the workbooks and matrices open with their data.'); }
-    ctx.opjuNote = graphs ? 'From .opju files BluePlot reads the workbooks, matrices and graphs (curves, axis ranges and titles, legends); the notes, folders and some styles of .opju files are not read yet: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.'
-      : 'From .opju files BluePlot reads the workbooks and matrices with their data. The graphs, notes and folders of this .opju file could not be read: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.';
+    // the notes and the project's folders, after the windows
+    let treeAt = -1;
+    try { const t = readOpjuTree(u8, pos); if (t) { treeAt = t.at; ctx.tree = opjuTreeFiles(ctx, t.root); } } catch (e) { ctx.tree = null; }
+    try { readOpjuNotes(ctx, u8, pos, treeAt > 0 ? treeAt : u8.length); } catch (e) { /* notes that cannot be read are left out */ }
+    ctx.opjuNote = graphs ? 'From .opju files BluePlot reads the workbooks, matrices, graphs (curves, axis ranges and titles, legends, text sizes), notes and folders; some styles of .opju graphs are not read yet: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.'
+      : 'From .opju files BluePlot reads the workbooks and matrices with their data. The graphs of this .opju file could not be read: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.';
   }
   /* The windows of an .opju file. Their records are those of .opj (the same fields at the same places, with more fields
    * after them), each written as 0x80, a varint size and the record compressed by runs (unruns), between entries
@@ -1056,10 +1112,119 @@
     // are not layers of the graph before them; a "graph" in which nothing was recognised is something else (a note,
     // a report): left out
     for (const x of ctx.windows) if (x.kind === 'graph') x.layers = x.layers.filter(y => y.curves.length || !y.annotations.some(a => /^(_LGS2|SCT|__WIPR)$/.test(a.name)) || y.annotations.some(a => AXIS_TITLES[a.name]));
+    ctx.windows.forEach((x, i) => { x.fileIndex = i; });   // the window's number in the project tree
+    ctx.opjuWindows = ctx.windows.length;
     ctx.windows = ctx.windows.filter(x => x.kind !== 'graph' || x.layers.some(y => y.curves.length));
     ctx.windows.forEach((x, i) => { x.index = i; });
     fixNames(ctx);
     return found;
+  }
+  /* The project tree of an .opju file comes last. Each folder is: a header record (0x80, a varint size and 32 bytes
+   * compressed by runs; byte 2 is 1 for the active folder), a zero byte and the name in a plain .opj block, a record
+   * ended by "\n", its properties (a varint-sized entry: 0 when there are none), two short entries, the number of its
+   * windows (a zigzag varint: 2 n) and for each a zero byte, a record of 8 bytes (type and number of the window) and a
+   * zero byte, then the number of subfolders (2 n) and the subfolders. Answers { root, at } or null when the tree is
+   * not found or does not read exactly. */
+  function readOpjuTree(u8, from) {
+    const n = u8.length;
+    const varint = at => { let v = 0, sh = 0, c; do { if (at >= n) return null; c = u8[at++]; v += (c & 0x7F) * Math.pow(2, sh); sh += 7; } while (c & 0x80 && sh < 35); return c & 0x80 ? null : [v, at]; };
+    const zrec = (at, max) => { if (u8[at] !== 0x80) return null; const vi = varint(at + 1); if (!vi || vi[0] < 1 || vi[0] > 256 || vi[1] + vi[0] > n) return null; const d = unruns(u8, vi[1], vi[1] + vi[0], max); return d ? { d, end: vi[1] + vi[0] } : null; };
+    const block = at => { if (at + 5 > n || u8[at + 4] !== 10) return null; const k = u8[at] + u8[at + 1] * 256 + u8[at + 2] * 65536 + u8[at + 3] * 16777216; if (k < 1 || k > 1024 || at + 5 + k >= n || u8[at + 5 + k] !== 10) return null; return { d: u8.subarray(at + 5, at + 5 + k), end: at + 6 + k }; };
+    const entry = at => { if (u8[at] === 0) return at + 1; const vi = varint(at); if (!vi || vi[0] > 65536 || vi[1] + vi[0] >= n || u8[vi[1] + vi[0]] !== 10) return -1; return vi[1] + vi[0] + 1; };
+    let count = 0;
+    const folder = (at, depth) => {
+      if (depth > 64 || ++count > 10000) return null;
+      const hd = zrec(at, 64);
+      if (!hd || hd.d.length !== 32 || u8[hd.end] !== 0) return null;
+      const nb = block(hd.end + 1);
+      if (!nb || nb.d[nb.d.length - 1] !== 0) return null;
+      const f = { name: decode(nb.d, 0, nb.d.length - 1), active: hd.d[2] === 1, files: [], folders: [] };
+      let q = nb.end;
+      const nl = u8.indexOf(10, q);
+      if (nl < 0 || nl - q > 64) return null;
+      q = nl + 1;
+      for (let k = 0; k < 3; k++) { q = entry(q); if (q < 0) return null; }
+      let vi = varint(q);
+      if (!vi || vi[0] % 2 || vi[0] > 200000) return null;
+      q = vi[1];
+      for (let k = 0; k < vi[0] / 2; k++) {
+        if (u8[q] !== 0) return null;
+        const r = zrec(q + 1, 16);
+        if (!r || r.d.length !== 8 || u8[r.end] !== 0) return null;
+        const dv = new DataView(r.d.buffer, r.d.byteOffset, 8);
+        f.files.push({ type: dv.getUint32(0, true), id: dv.getUint32(4, true) });
+        q = r.end + 1;
+      }
+      vi = varint(q);
+      if (!vi || vi[0] % 2 || vi[0] > 20000) return null;
+      q = vi[1];
+      for (let k = 0; k < vi[0] / 2; k++) { const sub = folder(q, depth + 1); if (!sub) return null; f.folders.push(sub.f); q = sub.end; }
+      return { f, end: q };
+    };
+    for (let at = Math.max(from, 0); at < n - 40; at++) {
+      if (u8[at] !== 0x80) continue;
+      const r = folder(at, 0);
+      if (r) return { root: r.f, at };
+    }
+    return null;
+  }
+  /** The tree's windows are numbered in the file's order: use them only when every window is in it once. */
+  function opjuTreeFiles(ctx, root) {
+    const files = [], walk = f => { files.push(...f.files); f.folders.forEach(walk); };
+    walk(root);
+    const wins = files.filter(x => x.type !== 0x100000), ids = new Set(wins.map(x => x.id));
+    if (wins.length !== ctx.opjuWindows || ids.size !== wins.length || wins.some(x => x.id >= ctx.opjuWindows)) return null;
+    const map = new Map(ctx.windows.map(w => [w.fileIndex, w.index]));
+    const fix = f => { f.files = f.files.filter(x => x.type === 0x100000 || map.has(x.id)).map(x => (x.type === 0x100000 ? x : { type: x.type, id: map.get(x.id) })); f.folders.forEach(fix); };
+    fix(root);
+    return root;
+  }
+  /* Notes (and the results log, a note without a place) come after the windows: a header record (0x80, a varint size,
+   * compressed by runs: the window's place at 0, its state at 0x18), the name (a varint size, the name, 0, "\n") and the
+   * text (the same, or 0 when empty). They are found by the shape of the results log's header. */
+  function readOpjuNotes(ctx, u8, from, to) {
+    const n = Math.min(to, u8.length);
+    const varint = at => { let v = 0, sh = 0, c; do { if (at >= n) return null; c = u8[at++]; v += (c & 0x7F) * Math.pow(2, sh); sh += 7; } while (c & 0x80 && sh < 35); return c & 0x80 ? null : [v, at]; };
+    const prec = (at, max) => { if (u8[at] === 0) return { d: u8.subarray(at, at), end: at + 1 }; const vi = varint(at); if (!vi || vi[0] > max || vi[1] + vi[0] >= n || u8[vi[1] + vi[0]] !== 10) return null; return { d: u8.subarray(vi[1], vi[1] + vi[0]), end: vi[1] + vi[0] + 1 }; };
+    const note = (at, len) => {
+      if (u8[at] !== 0x80) return null;
+      const vi = varint(at + 1);
+      if (!vi || vi[0] < 4 || vi[0] > 2048 || vi[1] + vi[0] > n) return null;
+      const end = vi[1] + vi[0], d = unruns(u8, vi[1], end, 4096);
+      if (!d || d.length < 0x40 || (len && d.length !== len)) return null;
+      const nm = prec(end, 512);
+      if (!nm || nm.d.length < 2 || nm.d[nm.d.length - 1] !== 0) return null;
+      const name = decode(nm.d, 0, nm.d.length - 1);
+      if (!/^[^\x00-\x1f]{1,255}$/.test(name)) return null;
+      const tx = prec(nm.end, 50000000);
+      if (!tx) return null;
+      return { h: view(d), len: d.length, name, text: tx.d.length ? decode(tx.d, 0, tx.d[tx.d.length - 1] === 0 ? tx.d.length - 1 : tx.d.length) : '', end: tx.end };
+    };
+    // the results log is in every project: its header's length is that of every note
+    let len = 0;
+    for (let at = from; at < n - 8 && !len; at++) { if (u8[at] !== 0x80) continue; const r = note(at, 0); if (r && r.name === 'ResultsLog' && !r.h.i32(8) && !r.h.i32(12)) len = r.len; }
+    if (!len) return;
+    let index = 0;
+    for (let at = from; at < n - 8; at++) {
+      if (u8[at] !== 0x80) continue;
+      const r = note(at, len);
+      if (!r) continue;
+      const rect = { l: r.h.i32(0), t: r.h.i32(4), r: r.h.i32(8), b: r.h.i32(12) };
+      const text = plainText(r.text);
+      if (!rect.b || !rect.r) { if (text.trim()) ctx.log = text; }
+      else { const st = r.h.u8(0x18); ctx.notes.push({ name: r.name, index: index++, rect, state: st === 0x07 ? 'min' : st === 0x0b ? 'max' : 'normal', hidden: (st & 0x40) !== 0, text, label: '' }); }
+      at = r.end - 1;
+    }
+  }
+  /** Rich text (RTF or HTML) of a note as plain text. */
+  function plainText(t) {
+    const s = String(t || '');
+    if (/^\{\\rtf/.test(s)) {
+      return s.replace(/\{\\\*[^{}]*\}/g, '').replace(/\\par[d]?\b ?/g, '\n').replace(/\\'([0-9a-f]{2})/gi, (m, x) => String.fromCharCode(parseInt(x, 16)))
+        .replace(/\\u(-?\d+)\??/g, (m, x) => String.fromCharCode((+x + 65536) % 65536)).replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    if (/^\s*<(!doctype|html)/i.test(s)) return s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+    return s;
   }
   /** After the last dataset comes an .opj-style empty record (00 00 00 00 0a): the windows begin. */
   function opjuEnd(u8, from, to) { for (let q = from; q < to - 4; q++) if (u8[q] === 0 && u8[q + 1] === 0 && u8[q + 2] === 0 && u8[q + 3] === 0 && u8[q + 4] === 10) return true; return false; }
@@ -1216,5 +1381,5 @@
     return -1;
   }
 
-  BP.origin = { isOrigin, parse, originText, versionOf: releaseName };
+  BP.origin = { isOrigin, parse, originText, originFormula, versionOf: releaseName };
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

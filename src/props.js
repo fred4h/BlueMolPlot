@@ -168,6 +168,7 @@
         cur === 'y2' ? chk('Show the right Y axis', () => a.show !== false && (a.show || L.plots.some(p => p.axis === 'y2')), v => { a.show = v; }) : chk('Show the axis', () => a.show !== false, v => { a.show = v; }),
         text('Title', () => a.title, v => { a.title = v; }, { what: 'Axis title', title: 'Rich text: x^{2}, CO_{2}, \\alpha, \\Delta, \\circ' }),
         a.title ? color('Title colour', () => a.titleColor || '', v => { a.titleColor = v || null; }, a.color || '#1a1a1a') : null,
+        a.title ? num('Title size (pt)', () => a.titleSize || null, v => { a.titleSize = v > 0 ? v : null; }, { placeholder: 'as the page' }) : null,
         row('Range', inlineChk('Automatic', () => a.auto, v => { a.auto = v; })),
         row('From … to', numInput(() => a.min, v => { if (v !== null) { a.min = v; a.auto = false; } }, 'Axis minimum'), numInput(() => a.max, v => { if (v !== null) { a.max = v; a.auto = false; } }, 'Axis maximum')),
         L.type === 'xy' || L.type === 'polar' ? sel('Scale', Object.entries(G.SCALE_NAMES), () => a.scale, v => { a.scale = v; a.auto = true; }) : null,

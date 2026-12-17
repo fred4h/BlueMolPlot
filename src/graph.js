@@ -411,11 +411,11 @@
     const legendOut = L.legend.show && (L.legend.pos === 'right' || L.legend.pos === 'outside-right') ? legendSize(env, L).w + fs : 0;
     const legendTop = L.legend.show && L.legend.pos === 'top' ? legendSize(env, L).h + fs * 0.5 : 0;
     const legendBottom = L.legend.show && L.legend.pos === 'bottom' ? legendSize(env, L).h + fs * 0.5 : 0;
-    const pad = fs * 0.6;
-    const left = pad + (showY ? tickLen + fs * 0.3 + yLabW + (L.axes.y.title ? titleSize * 1.5 : 0) : 0);
-    const right = pad + Math.max(fs * 0.8, hasY2 && L.axes.y2.show !== false ? tickLen + fs * 0.3 + y2LabW + (L.axes.y2.title ? titleSize * 1.5 : 0) : 0) + colorbarW + legendOut;
+    const pad = fs * 0.6, tsz = k => (L.axes[k].titleSize > 0 ? L.axes[k].titleSize : titleSize);   // an axis title may have a size of its own
+    const left = pad + (showY ? tickLen + fs * 0.3 + yLabW + (L.axes.y.title ? tsz('y') * 1.5 : 0) : 0);
+    const right = pad + Math.max(fs * 0.8, hasY2 && L.axes.y2.show !== false ? tickLen + fs * 0.3 + y2LabW + (L.axes.y2.title ? tsz('y2') * 1.5 : 0) : 0) + colorbarW + legendOut;
     const top = pad + (L.title ? fs * 1.8 : fs * 0.4) + legendTop + (L.axes.x.opposite && L.axes.x.labels !== false ? xLabH : 0);
-    const bottom = pad + (showX ? tickLen + fs * 0.3 + xLabH + (L.axes.x.title ? titleSize * 1.55 : 0) : 0) + legendBottom;
+    const bottom = pad + (showX ? tickLen + fs * 0.3 + xLabH + (L.axes.x.title ? tsz('x') * 1.55 : 0) : 0) + legendBottom;
     const frame = L.frameRect ? { x: L.frameRect.x * W, y: L.frameRect.y * H, w: L.frameRect.w * W, h: L.frameRect.h * H } : { x: box.x + left, y: box.y + top, w: Math.max(10, box.w - left - right), h: Math.max(10, box.h - top - bottom) };
     out.frame = frame;
     // axes transforms
@@ -507,9 +507,10 @@
         else { P.text(pos + sgn * off, p, labs[j], { size: tickSize, family: fam, color: col, anchor: sgn < 0 ? 'end' : 'start', base: 'middle' }); maxW = Math.max(maxW, D.measure(labs[j], tickSize, fam)); }
       });
       if (a.title) {
-        const tsty = { size: titleSize, family: fam, color: a.titleColor || col, anchor: 'middle', bold: !!th.boldTitles };
-        if (horiz) P.text(frame.x + frame.w / 2, pos + off + tickSize * 1.15 + titleSize * 1.15, a.title, tsty);
-        else P.text(pos + sgn * (off + maxW + titleSize * 0.55), frame.y + frame.h / 2, a.title, Object.assign(tsty, { rotate: sgn < 0 ? 90 : -90, base: sgn < 0 ? 'bottom' : 'bottom' }));
+        const ts = a.titleSize > 0 ? a.titleSize : titleSize;
+        const tsty = { size: ts, family: fam, color: a.titleColor || col, anchor: 'middle', bold: !!th.boldTitles };
+        if (horiz) P.text(frame.x + frame.w / 2, pos + off + tickSize * 1.15 + ts * 1.15, a.title, tsty);
+        else P.text(pos + sgn * (off + maxW + ts * 0.55), frame.y + frame.h / 2, a.title, Object.assign(tsty, { rotate: sgn < 0 ? 90 : -90, base: sgn < 0 ? 'bottom' : 'bottom' }));
       }
       return region;
     };
@@ -534,7 +535,7 @@
     }
     if (L.title) P.text(frame.x + frame.w / 2, box.y + pad + fs * 1.1, L.title, { size: fs * 1.15, family: fam, color: fg, anchor: 'middle', bold: !!th.boldTitles });
     // colour scale, legend, annotations
-    if (colorbarW) out.colorbar = T.drawColorbar({ P, env, layer: L, frame, x: frame.x + frame.w + (hasY2 ? tickLen + y2LabW + fs * 1.5 + (L.axes.y2.title ? titleSize * 1.5 : 0) : fs * 0.9) });
+    if (colorbarW) out.colorbar = T.drawColorbar({ P, env, layer: L, frame, x: frame.x + frame.w + (hasY2 ? tickLen + y2LabW + fs * 1.5 + (L.axes.y2.title ? tsz('y2') * 1.5 : 0) : fs * 0.9) });
     drawLegend(env, P, L, out, frame);
     for (const a of L.annotations || []) out.annotations.push(drawAnnotation(env, P, a, out, frame));
     // why the frame stays empty (no values a log axis can show), on screen only

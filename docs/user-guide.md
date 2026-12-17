@@ -44,7 +44,16 @@ Results. The original file is never changed: *Save project* writes a BluePlot `.
 |---|---|
 | QtiPlot `.qti`, `.qti.gz` (0.7 to 0.9.8, and QtiPlot 1.x projects in the text or the XML layout) | Tables (column roles, types, dates, comments and formulas), matrices, notes, the folders, the results log and graphs: layers, curves with their colours, lines and symbols, error bars, function curves, colour maps and contours of matrices, axis titles, scales and ranges, legends, text and arrows, and the place of every window. |
 | Origin `.opj` (Origin 4 to Origin 2022b) | Workbooks with all their sheets, the columns' long names, units, comments, roles and formulas, matrices (with their X and Y ranges), notes, the results log, the folders (the windows of the active folder open, as in Origin) and graphs: layers (two layers on the same place become one layer with a right Y axis), curves with their colours, lines and symbols, error bars, function curves, colour maps, axis titles, scales and ranges, grids, legends, text and arrows. |
-| Origin `.opju` (Origin 2018 and later) | The workbooks and matrices **with their data** — numbers, text and missing values — and the column long names, units and comments; the **graphs** with their curves (line, scatter, columns and the other kinds BluePlot draws), colours, line widths and styles, symbols and their colours, error bars, axis ranges, steps and titles (with their colours), grids, the axes-only or boxed look, and the legend in the place Origin put it. Curves are named as Origin's legends name them: the first line of the column's comments, else its long name. The notes and folders of `.opju` files, and some styles (fonts, symbol details, free text labels' fonts), are not read yet: for those, in Origin 2018 to 2022b or in the free *Origin Viewer*, use *File › Save Project As* with the `.opj` type, and open that file. |
+| Origin `.opju` (Origin 2018 and later) | The workbooks and matrices **with their data** — numbers, text and missing values — and the column long names, units and comments; the **graphs** with their curves (line, scatter, columns and the other kinds BluePlot draws), colours, line widths and styles, symbols and their colours, error bars, axis ranges, steps and titles (with their colours), grids, the axes-only or boxed look, and the legend in the place Origin put it. Curves are named as Origin's legends name them: the first line of the column's comments, else its long name. The notes, the results log and the folders come too. Some styles (font faces, symbol details) are not read yet: for those, in Origin 2018 to 2022b or in the free *Origin Viewer*, use *File › Save Project As* with the `.opj` type, and open that file. |
+
+From both kinds of Origin projects:
+
+- **Column formulas** (`col(A)^2`, `sqrt(B)*2`, `wcol(1)/100`…) become BluePlot's kept formulas when BluePlot can
+  compute them and they give the same values as in Origin; they are then computed again when the data change. Others
+  (scripts, `$(…)` substitutions, other workbooks, random numbers) stay in the column's comments as
+  `Origin formula: …`, and the Results say how many.
+- **Text sizes**: the size of the tick labels sets the graph's font size, and axis titles, legends and text labels
+  of another size keep theirs (scaled with the page).
 
 Formulas of QtiPlot and Origin columns are kept in the column's comments (they are written in each program's own
 language); plot types BluePlot does not have, pictures and analysis report sheets are listed in the Results as not
@@ -251,6 +260,23 @@ Select the columns first (Ctrl+A for all).
 
 Exact p values are used for small samples without ties (Mann–Whitney, Wilcoxon, Kendall); otherwise the normal
 approximation with tie corrections.
+
+## Analysis templates and batch processing
+
+An **analysis template** is a workbook set up once with what you do to its data: fits that update themselves (with
+their curves, bands and residuals), column formulas and the graphs that plot it.
+
+- **File › Save as analysis template** keeps the active workbook and everything made from it in a `.bpt` file. Tick
+  the columns that receive new data (by default those without a formula that no fit writes).
+- **File › New from analysis template** (or opening a `.bpt` with File › Open) adds a fresh copy in a folder of its
+  own: paste or type new data into it, and its fits, formulas and graphs follow.
+- **Analysis › Batch processing** runs a template — the active workbook, or a template file — on many data files
+  (any format BluePlot opens). The columns of each file go into the template's input columns in order; formulas and
+  fits are done again; a **Batch summary** worksheet gathers one row per file: the fit parameters with their standard
+  errors, R², and if you ask, N, mean, SD, minimum and maximum of the data. Tick *Keep a workbook and its graphs for
+  each file* to keep every file's copy in a folder (one folder per file), and *Also save the graphs* for an SVG of
+  every graph in a zip. A file that cannot be read gets a note in the summary and the others go on. The whole run is
+  one undo step.
 
 ## Pictures and the digitizer
 

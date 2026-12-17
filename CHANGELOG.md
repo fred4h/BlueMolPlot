@@ -19,6 +19,11 @@
   subtraction, rotations, flips, crop and resize; line profiles, particle counting and colour channels.
 - A digitizer reads the points of a graph in a picture (clicked or traced by colour), with log axes and slightly
   rotated scans.
+- Origin: `.opju` projects bring their notes, results log and folders; Origin column formulas become kept formulas
+  when they give Origin's values; graphs keep Origin's text sizes (tick labels, axis titles, legends, labels).
+- Analysis templates (File › Save as analysis template, `.bpt`) and batch processing (Analysis › Batch processing): a
+  workbook with its fits that update themselves, formulas and graphs runs on many data files; fit parameters, R² and
+  statistics of the data are gathered in a summary worksheet.
 - Opens Excel 97–2003 (`.xls`, also Excel 5/95), MATLAB (`.mat` v4 to v7.3), netCDF (classic, 64-bit offset, CDF-5,
   netCDF-4) and HDF5 files, and SQLite databases: vectors and tables as worksheets, arrays as matrices.
 

@@ -17,7 +17,8 @@ and "Open with" entries.
 - Projects with folders of **workbooks** (several sheets each), **matrices**, **graphs** and **notes**; saved as one
   `.bplot` file. Undo and redo; unsaved work is recovered after a crash.
 - A **windowed workspace** like Origin's and QtiPlot's (not tabs): worksheets, graphs and matrices side by side, moved
-  and resized freely, minimized, maximized, cascaded or tiled; their places are saved with the project.
+  and resized freely, minimized, maximized, cascaded or tiled, on a workspace that scrolls both ways as far as they
+  reach; their places are saved with the project.
 - **Opens QtiPlot and Origin projects**: QtiPlot `.qti` and `.qti.gz` with tables, matrices, notes, folders and graphs;
   Origin `.opj` (Origin 4 to 2022b) and `.opju` (2018 and later) with workbooks, matrices, notes, folders and graphs;
   Origin column formulas that BluePlot can compute become kept formulas. What could not be brought over is listed in

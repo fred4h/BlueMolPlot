@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- The workspace scrolls right and down as far as the windows reach (scroll bars, wheel, trackpad, or a drag on its
+  empty background); dragging or resizing a window past an edge scrolls it, and a window shown from the explorer is
+  scrolled into view.
+
 ## 0.2.0 — 2026-12-17
 
 - Global fits: one model fitted to several datasets at once, with shared parameters, a table of each dataset's values,

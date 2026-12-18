@@ -18,6 +18,10 @@ Every workbook, graph, matrix and note opens in a window of its own inside the w
 graph can be seen at once.
 
 - Drag a window by its title bar; resize it from any edge or corner. Clicking a window brings it to the front.
+- The workspace **scrolls** right and down as far as your windows reach: use the scroll bars, the mouse wheel
+  (Shift + wheel to the sides) or a trackpad, or drag on an empty part of the workspace. Dragging or resizing a window
+  past an edge scrolls the workspace as you go, so there is always room for more; a window shown from the project
+  explorer is scrolled into view. A maximized window fills the view, without scroll bars.
 - The buttons of the title bar **minimize** (the window becomes a small bar at the bottom), **maximize** (it fills the
   workspace; double-click the title bar for the same) and **close** it. Closing only hides a window: it stays in the
   project, and a click in the project explorer opens it again. Deleting is in the right-click menu.

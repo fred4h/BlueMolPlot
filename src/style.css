@@ -107,7 +107,16 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 
 #view { position: relative; min-height: 0; min-width: 0; overflow: hidden; background: var(--bg); }
 /* the workspace and its windows (as in Origin and QtiPlot) */
-#view.mdi { background: var(--ws-bg); }
+#view.mdi { background: var(--ws-bg); overflow: auto; }
+#view.mdi.maxed { overflow: hidden; }
+#view.mdi.panning { cursor: grabbing; }
+.mdi-extent { position: absolute; width: 1px; height: 1px; visibility: hidden; pointer-events: none; }
+/* scroll bars always shown (also where the system hides them until scrolling), in the workspace's colours */
+#view.mdi::-webkit-scrollbar { width: 12px; height: 12px; }
+#view.mdi::-webkit-scrollbar-track, #view.mdi::-webkit-scrollbar-corner { background: var(--ws-bg); }
+#view.mdi::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; border: 3px solid var(--ws-bg); }
+#view.mdi::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+@supports (-moz-appearance: none) { #view.mdi { scrollbar-color: var(--line-2) var(--ws-bg); } }
 #view.dragging, #view.dragging * { user-select: none; }
 #view.dragging .mdi-body { pointer-events: none; }
 .mdiwin { position: absolute; display: grid; grid-template-rows: 28px minmax(0, 1fr); background: var(--bg); border: 1px solid var(--line-2);

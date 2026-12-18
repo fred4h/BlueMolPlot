@@ -148,11 +148,53 @@ const log = t => { if (process.env.VERBOSE) console.log('· ' + t); };
   await page.waitForTimeout(150);
   check('undo brings the window back, open', (await frame(gname).count()) === 1);
 
-  log('a window too large for a small workspace still shows its title bar');
+  log('the workspace scrolls both ways, as far as the windows reach');
+  await ev(() => BP.app.workspace.tile());
+  await page.waitForTimeout(200);
+  const placed = await ev(() => BP.app.project.windows.filter(w => w.geom && w.geom.open).map(w => [w.name, w.geom.x, w.geom.y, w.geom.w, w.geom.h]));
   await page.setViewportSize({ width: 900, height: 600 });
   await page.waitForTimeout(300);
-  const inside = await page.$$eval('.mdiwin', els => { const v = document.getElementById('view').getBoundingClientRect(); return els.every(e => { const r = e.getBoundingClientRect(); return r.top >= v.top - 1 && r.top < v.bottom - 20 && r.right > v.left + 40 && r.left < v.right - 40; }); });
-  check('every title bar stays reachable', inside);
+  const sc = await ev(() => { const v = document.getElementById('view'), wins = BP.app.project.windows.filter(w => w.geom && w.geom.open && w.geom.state === 'normal');
+    return { sw: v.scrollWidth, sh: v.scrollHeight, cw: v.clientWidth, ch: v.clientHeight, right: Math.max(...wins.map(w => w.geom.x + w.geom.w)), bottom: Math.max(...wins.map(w => w.geom.y + w.geom.h)), places: wins.map(w => [w.name, w.geom.x, w.geom.y, w.geom.w, w.geom.h]) }; });
+  check('a smaller workspace leaves the windows where they were', JSON.stringify(sc.places.slice().sort()) === JSON.stringify(placed.slice().sort()), [placed, sc.places]);
+  check('… and scrolls to all of them', sc.sw >= sc.right && sc.sh >= sc.bottom && sc.sw > sc.cw && sc.sh > sc.ch, sc);
+  // dragging a window past the right edge scrolls the workspace, and the window follows
+  await ev(() => BP.app.workspace.cascade());
+  await page.waitForTimeout(150);
+  const vb2 = await page.locator('#view').boundingBox(), t2 = await frame(gname).locator('.mdi-title .nm').boundingBox();
+  await page.mouse.move(t2.x + 5, t2.y + 5); await page.mouse.down();
+  await page.mouse.move(vb2.x + vb2.width - 6, t2.y + 5, { steps: 8 });
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  const dragged = await ev(n => ({ sl: document.getElementById('view').scrollLeft, cw: document.getElementById('view').clientWidth, x: BP.app.project.windows.find(w => w.name === n).geom.x }), gname);
+  check('dragging past the edge scrolls, and the window goes on', dragged.sl > 50 && dragged.x > dragged.cw - 300, dragged);
+  // a drag on the empty background moves the view back
+  const emptyAt = await ev(() => { const v = document.getElementById('view'), r = v.getBoundingClientRect(); for (let y = r.top + 10; y < r.top + v.clientHeight - 10; y += 15) for (let x = r.left + 10; x < r.left + v.clientWidth - 10; x += 15) { const el = document.elementFromPoint(x, y); if (el === v || (el && el.classList.contains('mdi-extent'))) return { x, y }; } return null; });
+  if (emptyAt) {
+    const sl0 = await ev(() => document.getElementById('view').scrollLeft);
+    await page.mouse.move(emptyAt.x, emptyAt.y); await page.mouse.down(); await page.mouse.move(emptyAt.x + 120, emptyAt.y, { steps: 5 }); await page.mouse.up();
+    const sl1 = await ev(() => document.getElementById('view').scrollLeft);
+    check('a drag on the empty background moves the view', sl1 < sl0 - 60, [sl0, sl1]);
+  } else check('a drag on the empty background moves the view (empty spot found)', false);
+  // a window far away, shown from the explorer, is scrolled into view
+  await ev(n => { const v = document.getElementById('view'); v.scrollTo(0, 0); const w = BP.app.project.windows.find(x => x.name === n); BP.app.workspace.hide(w.id); Object.assign(w.geom, { x: 2400, y: 1500 }); BP.app.showWindow(w.id); }, bname);
+  await page.waitForTimeout(200);
+  const far = await ev(n => { const v = document.getElementById('view'), r = v.getBoundingClientRect(), f = [...document.querySelectorAll('.mdiwin')].find(e => e.querySelector('.nm').textContent === n).getBoundingClientRect(); return { inView: f.left >= r.left - 1 && f.top >= r.top - 1 && f.left < r.left + v.clientWidth - 40 && f.top < r.top + v.clientHeight - 20, sl: v.scrollLeft, st: v.scrollTop }; }, bname);
+  check('a window shown from the explorer is scrolled into view', far.inView && far.sl > 1000 && far.st > 500, far);
+  // a maximized window fills the view, without scroll bars; restored, the workspace scrolls again
+  await frame(bname).locator('.wb.max').click();
+  await page.waitForTimeout(150);
+  const mx = await ev(() => { const v = document.getElementById('view'); return { ov: getComputedStyle(v).overflow, sl: v.scrollLeft, st: v.scrollTop }; });
+  check('maximized: no scroll bars', /hidden/.test(mx.ov) && mx.sl === 0 && mx.st === 0, mx);
+  await frame(bname).locator('.wb.max').click();
+  await page.waitForTimeout(150);
+  check('restored: the workspace scrolls again', await ev(() => /auto/.test(getComputedStyle(document.getElementById('view')).overflow) && document.getElementById('view').scrollWidth > 2400));
+  // minimized windows stay along the bottom of the part in view
+  await ev(() => { document.getElementById('view').scrollTo(800, 600); });
+  await frame(gname).locator('.wb.min').click().catch(() => {});
+  await page.waitForTimeout(150);
+  const mb = await ev(n => { const v = document.getElementById('view').getBoundingClientRect(), f = [...document.querySelectorAll('.mdiwin')].find(e => e.querySelector('.nm').textContent === n); const r = f.getBoundingClientRect(); return { top: r.top, vb: v.bottom, left: r.left, vl: v.left }; }, gname);
+  check('minimized bars sit at the bottom of the view, wherever it is scrolled', mb.top > mb.vb - 80 && mb.top < mb.vb && mb.left >= mb.vl - 1 && mb.left < mb.vl + 300, mb);
 
   await browser.close();
   const real = errors.filter(e => !/favicon/.test(e));

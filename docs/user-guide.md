@@ -336,5 +336,6 @@ Delete, Ctrl+C, Ctrl+V, Ctrl+D (fill down) and Ctrl+A; in graphs V, Z, H, R, T, 
 ## Updates (the desktop app)
 
 Help › Check for updates… asks GitHub whether a newer BluePlot has been released. If so, it shows what is new and,
-when you agree, installs it and restarts (it asks first about unsaved changes). Tick *Check for updates when BluePlot
-starts* in that dialog to be told about new versions at start-up. Details: [installation guide](installation.md#updates).
+when you agree, installs it and restarts (it asks first about unsaved changes). BluePlot also looks when it starts and
+tells you about a new version; untick *Check for updates when BluePlot starts* in that dialog to check only when you
+ask. Details: [installation guide](installation.md#updates).

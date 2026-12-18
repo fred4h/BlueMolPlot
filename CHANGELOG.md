@@ -5,6 +5,8 @@
 - The workspace scrolls right and down as far as the windows reach (scroll bars, wheel, trackpad, or a drag on its
   empty background); dragging or resizing a window past an edge scrolls it, and a window shown from the explorer is
   scrolled into view.
+- The desktop app looks for updates when it starts (on by default; untick *Check for updates when BluePlot starts* in
+  Help › Check for updates to check only when you ask).
 
 ## 0.2.0 — 2026-12-17
 

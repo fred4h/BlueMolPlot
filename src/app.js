@@ -853,9 +853,9 @@
   }
   // ---------------------------------------------------------------- updates (the desktop app, as in BlueMolecule)
   // Help → Check for updates asks GitHub for BluePlot's latest release (its latest.json). A new version is installed
-  // only after its signature is checked against BluePlot's update key. The check at start-up is off until ticked.
+  // only after its signature is checked against BluePlot's update key. The check at start-up is on unless unticked.
   const UPDATES_KEY = 'blueplot.updates.auto';
-  function updatesAuto() { try { return localStorage.getItem(UPDATES_KEY) === '1'; } catch (e) { return false; } }
+  function updatesAuto() { try { return localStorage.getItem(UPDATES_KEY) !== '0'; } catch (e) { return true; } }
   function setUpdatesAuto(on) { try { localStorage.setItem(UPDATES_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ } }
   /** Release notes are the release's Markdown: shown as plain text, without its emphasis, code and link marks. */
   const plainNotes = s => String(s).replace(/\r\n?/g, '\n').replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1')
@@ -869,7 +869,7 @@
     if (/error sending request|dns|resolve|connect|network|timed? ?out|unreachable|offline|tls|certificate/i.test(s)) return 'BluePlot could not reach GitHub. Check the internet connection (and any proxy or firewall), then try again.';
     return 'The check did not succeed.';
   }
-  /** Help → Check for updates (manual), or the opt-in check at start-up (quiet unless there is a new version). */
+  /** Help → Check for updates (manual), or the check at start-up (on by default; quiet unless there is a new version). */
   async function checkUpdates(manual) {
     manual = manual !== false;
     const up = BP.native.updates;
@@ -887,7 +887,7 @@
     const auto = h('input', { type: 'checkbox', checked: updatesAuto(), dataUpd: 'auto' });
     const box = r.supported === false ? [] : [
       h('label.upd-auto', auto, 'Check for updates when BluePlot starts'),
-      h('p.dlg-note', 'A check asks GitHub for the latest release and sends nothing else. It never happens unless you ask or tick this box, and BluePlot uses the network for nothing else.')];
+      h('p.dlg-note', 'A check asks GitHub for the latest release and sends nothing else. Untick the box and BluePlot checks only when you ask; it uses the network for nothing else.')];
     const keep = () => { if (r.supported !== false) setUpdatesAuto(auto.checked); };
     if (!r.available) {
       const body = [h('p', r.supported === false && r.error ? r.error : r.error ? updateErrorText(r.error) : 'BluePlot ' + r.current + ' is the latest version.'),
@@ -1134,7 +1134,7 @@
     setProject(D.newProject('Untitled'));
     BP.native.onOpenFile(doc => app.openFiles([doc]));
     if (!(window.BP_TAURI && window.BP_TAURI.selfTest)) await offerRestore();
-    // the opt-in check for a new version, a little after start-up (Help → Check for updates turns it on)
+    // the check for a new version, a little after start-up (on unless unticked in Help → Check for updates)
     if (BP.native.updates && BP.native.updates.supported && updatesAuto() && !(window.BP_TAURI && window.BP_TAURI.selfTest)) setTimeout(() => checkUpdates(false), 8000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

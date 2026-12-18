@@ -109,9 +109,9 @@ newer one, BluePlot shows its release notes and, when you agree, downloads it, c
 restarts; unsaved work is asked about first. The signature is made with a key that only BluePlot's maintainer holds,
 so a damaged or altered download is never installed.
 
-Checking happens only when you ask. In the same dialog you can tick **Check for updates when BluePlot starts**; it is
-off until you do, and then a new version is announced a few seconds after start-up. BluePlot uses the network for
-nothing else.
+BluePlot also checks when it starts: a new version is announced a few seconds after start-up (nothing is shown when you
+are up to date or offline). To check only when you ask, untick **Check for updates when BluePlot starts** in the same
+dialog. A check asks GitHub for the latest release and sends nothing else; BluePlot uses the network for nothing else.
 
 The AppImage, the Windows installation and the macOS app update themselves. A `.deb` installation is updated by
 installing the new `.deb`: the update dialog then offers to open the Releases page instead. Builds from the source (the Arch package,

@@ -96,8 +96,8 @@ desktop program of its own (its own window and icon, not a browser tab) with a b
 | macOS 10.15 or later, Apple silicon and Intel | `BluePlot_VERSION_universal.dmg` | Drag BluePlot into Applications; the first time, open it with right-click › *Open* ([details](docs/installation.md#macos)) |
 
 **Updates**: Help › Check for updates… asks GitHub for the latest release, as BlueMolecule does. A new version is
-installed only after its signature is checked; checking at start-up is off until you tick it
-([details](docs/installation.md#updates)).
+installed only after its signature is checked. BluePlot also checks when it starts, unless you untick that in the same
+dialog ([details](docs/installation.md#updates)).
 
 **Build it yourself**: on Arch Linux, `packaging/arch/PKGBUILD` makes a native package (`makepkg -si`); on other
 Linux systems `tools/install-linux.sh` installs into `~/.local`. Builds from source do not update themselves. Details,

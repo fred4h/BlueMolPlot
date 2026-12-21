@@ -1,4 +1,4 @@
-# BluePlot tests: the computing modules in Node.js (statistics, fits and signal processing checked against SciPy and
+# BlueMolPlot tests: the computing modules in Node.js (statistics, fits and signal processing checked against SciPy and
 # NumPy references), then the whole interface in Chromium (typing, plotting, fitting, statistics, exports, saving, and
 # every menu action and dialog once) for the page and for the single built file, the desktop app's side of the page
 # with a stand-in for Tauri (documents, dialogs, saving, the updater, the self-test script), the windowed workspace,
@@ -34,19 +34,19 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/browser_test.js
           node tests/browser_more.js
-          PAGE="file://$PWD/dist/BluePlot.html" OUT=/tmp/bpui-dist node tests/browser_test.js
-          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_more.js
+          PAGE="file://$PWD/dist/BlueMolPlot.html" OUT=/tmp/bpui-dist node tests/browser_test.js
+          PAGE="file://$PWD/dist/BlueMolPlot.html" node tests/browser_more.js
           node tests/browser_tauri_bridge_test.js
           node tests/browser_windows.js
           node tests/browser_imports.js
-          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_imports.js
+          PAGE="file://$PWD/dist/BlueMolPlot.html" node tests/browser_imports.js
           node tests/browser_edge.js
           node tests/browser_analysis.js
-          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_analysis.js
+          PAGE="file://$PWD/dist/BlueMolPlot.html" node tests/browser_analysis.js
           node tests/browser_images.js
           node tests/browser_batch.js
-          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_images.js
-          PAGE="file://$PWD/dist/BluePlot.html" node tests/browser_batch.js
+          PAGE="file://$PWD/dist/BlueMolPlot.html" node tests/browser_images.js
+          PAGE="file://$PWD/dist/BlueMolPlot.html" node tests/browser_batch.js
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4

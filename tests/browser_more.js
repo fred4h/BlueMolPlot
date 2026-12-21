@@ -1,5 +1,5 @@
 /* Every menu action, dialog and properties panel once, in Chromium, with its default settings: nothing may throw.
- *   node tests/browser_more.js   (PAGE=file:///…/dist/BluePlot.html for the built file) */
+ *   node tests/browser_more.js   (PAGE=file:///…/dist/BlueMolPlot.html for the built file) */
 const { chromium } = require('playwright');
 const path = require('path');
 const PAGE = process.env.PAGE || 'file://' + path.join(__dirname, '..', 'src', 'index.html');

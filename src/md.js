@@ -1,4 +1,4 @@
-/* BluePlot — tools for molecular dynamics data (BP.md): free-energy profiles and maps from collective variables,
+/* BlueMolPlot — tools for molecular dynamics data (BP.md): free-energy profiles and maps from collective variables,
  * block averaging of correlated time series, and WHAM for umbrella sampling. Pure functions on arrays. */
 (function (BP) {
   'use strict';

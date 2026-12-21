@@ -1,4 +1,4 @@
-/* BluePlot tests: loads src/ modules into a global BP (as the page does) and counts checks. */
+/* BlueMolPlot tests: loads src/ modules into a global BP (as the page does) and counts checks. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = path.join(__dirname, '..', 'src');

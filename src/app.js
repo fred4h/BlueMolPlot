@@ -1,8 +1,8 @@
-/* BluePlot — the application (BP.app): project, the windows of the workspace, the project explorer, menus and
+/* BlueMolPlot — the application (BP.app): project, the windows of the workspace, the project explorer, menus and
  * shortcuts, undo, opening, importing, saving and exporting, the results log, and the matrix and notes windows. */
 (function (BP) {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.2.2';
   BP.version = VERSION;
   const { $, h, icon, clear, toast, dialog, form } = BP.ui, D = BP.data, G = BP.graph, U = BP.util;
   const PREFS_KEY = 'blueplot.prefs', AUTOSAVE_KEY = 'blueplot.autosave';
@@ -177,7 +177,7 @@
   }
   app.refresh = refreshAfterChange;
   app.markDirty = () => { app.dirty = true; updateTitle(); scheduleAutosave(); };
-  function updateTitle() { document.title = (app.dirty ? '• ' : '') + (app.project ? app.project.name : '') + ' — BluePlot'; }
+  function updateTitle() { document.title = (app.dirty ? '• ' : '') + (app.project ? app.project.name : '') + ' — BlueMolPlot'; }
   function renderAll() {
     renderTree(); renderProps(); updateTitle(); updateSelStats(); welcomeState();
   }
@@ -570,7 +570,7 @@
     if (p.folders.length > 1) rows.push(['Folders', String(p.folders.length - 1)]);
     const blocks = [{ t: 'table', head: ['', ''], rows }];
     if (info.warnings && info.warnings.length) blocks.push({ t: 'text', text: info.warnings.join('\n') });
-    blocks.push({ t: 'text', text: 'Saving keeps a BluePlot project (.bplot); the ' + (info.from || 'original') + ' file is not changed.' });
+    blocks.push({ t: 'text', text: 'Saving keeps a BlueMolPlot project (.bplot); the ' + (info.from || 'original') + ' file is not changed.' });
     app.log('Opened ' + name + ' (' + (info.from || 'another program') + ')', blocks);
     toast('Opened ' + name + ' from ' + (info.from || 'another program') + (info.warnings && info.warnings.length ? ' (see the results for what was left out)' : ''), info.warnings && info.warnings.length ? undefined : 'ok', 7000);
   }
@@ -751,7 +751,7 @@
     try { saved = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || 'null'); } catch (e) { saved = null; }
     if (!saved || !saved.project) return false;
     const when = new Date(saved.time).toLocaleString();
-    const r = await dialog({ title: 'Restore unsaved work?', body: h('div', 'BluePlot was closed with unsaved changes (' + when + (saved.file ? ', ' + saved.file : '') + '). Restore them?'), buttons: [{ label: 'Discard', value: 'no' }, { label: 'Restore', value: 'yes', primary: true }] });
+    const r = await dialog({ title: 'Restore unsaved work?', body: h('div', 'BlueMolPlot was closed with unsaved changes (' + when + (saved.file ? ', ' + saved.file : '') + '). Restore them?'), buttons: [{ label: 'Discard', value: 'no' }, { label: 'Restore', value: 'yes', primary: true }] });
     try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) { /* ignore */ }
     if (r !== 'yes') return false;
     try { setProject(D.revive(JSON.parse(saved.project))); app.dirty = true; updateTitle(); return true; } catch (e) { toast('Could not restore: ' + e.message, 'error'); return false; }
@@ -803,7 +803,7 @@
   function welcome() {
     return h('div.welcome', h('div.welcome-card',
       icon('i-logo', 'logo big'),
-      h('h1', 'BluePlot'),
+      h('h1', 'BlueMolPlot'),
       h('p', 'Worksheets, scientific graphs, curve fitting and statistics.'),
       h('div.actions',
         h('button.primary', { type: 'button', onclick: () => app.newBook() }, icon('i-book'), 'New worksheet'),
@@ -811,7 +811,7 @@
         h('button', { type: 'button', onclick: () => app.newMatrix() }, icon('i-matrix'), 'New matrix')),
       h('div.examples', h('div.lbl', 'Examples'), BP.examples.LIST.map(e => h('button', { type: 'button', onclick: () => openExample(e.id) }, e.name))),
       h('div.formats', 'Reads CSV, TSV, DAT and other text tables, Excel (.xlsx), OpenDocument (.ods), JSON, GROMACS .xvg, Amber mdout, NAMD logs and cpptraj output · Saves projects as .bplot · Exports SVG, PDF, EPS, PNG, TIFF, JPEG and WebP'),
-      h('div.vibe', 'BluePlot is a vibe-coded program: its code was written by an AI assistant (Claude, by Anthropic) from its author’s instructions. Check results that matter against another tool.')));
+      h('div.vibe', 'BlueMolPlot is a vibe-coded program: its code was written by an AI assistant (Claude, by Anthropic) from its author’s instructions. Check results that matter against another tool.')));
   }
   app.openExample = id => openExample(id);
   async function openExample(id) {
@@ -840,9 +840,9 @@
   async function about() {
     const info = await BP.native.info().catch(() => null);
     const T = window.BP_TAURI || {};
-    const v = await dialog({ title: 'About BluePlot', body: h('div.about',
+    const v = await dialog({ title: 'About BlueMolPlot', body: h('div.about',
       icon('i-logo', 'logo big'),
-      h('h2', 'BluePlot ' + VERSION),
+      h('h2', 'BlueMolPlot ' + VERSION),
       h('p', 'Data management, scientific graphs, curve fitting and statistics, in the spirit of Origin and QtiPlot.'),
       h('p', 'By Frederico Henrique Do. C. R. Ferreira · MIT License'),
       h('p', h('a', { href: 'https://github.com/fred4h/BlueMolPlot', target: '_blank', rel: 'noopener' }, 'github.com/fred4h/BlueMolPlot')),
@@ -852,8 +852,8 @@
     if (v === 'updates') checkUpdates(true);
   }
   // ---------------------------------------------------------------- updates (the desktop app, as in BlueMolecule)
-  // Help → Check for updates asks GitHub for BluePlot's latest release (its latest.json). A new version is installed
-  // only after its signature is checked against BluePlot's update key. The check at start-up is on unless unticked.
+  // Help → Check for updates asks GitHub for BlueMolPlot's latest release (its latest.json). A new version is installed
+  // only after its signature is checked against BlueMolPlot's update key. The check at start-up is on unless unticked.
   const UPDATES_KEY = 'blueplot.updates.auto';
   function updatesAuto() { try { return localStorage.getItem(UPDATES_KEY) !== '0'; } catch (e) { return true; } }
   function setUpdatesAuto(on) { try { localStorage.setItem(UPDATES_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ } }
@@ -865,8 +865,8 @@
     s = String(s || '');
     if (/valid release JSON|\b404\b/i.test(s)) return 'GitHub did not give the update information. A new release is probably still being prepared (its files appear about ten minutes after it is published): try again in a few minutes.';
     if (/platform\b.*\bnot found|`platforms`/i.test(s)) return 'The newest release has no update for this system yet (its files may still be building): try again later.';
-    if (/signature|minisign/i.test(s)) return 'The update did not carry a valid BluePlot signature, so nothing was installed. Download the new version from the Releases page instead.';
-    if (/error sending request|dns|resolve|connect|network|timed? ?out|unreachable|offline|tls|certificate/i.test(s)) return 'BluePlot could not reach GitHub. Check the internet connection (and any proxy or firewall), then try again.';
+    if (/signature|minisign/i.test(s)) return 'The update did not carry a valid BlueMolPlot signature, so nothing was installed. Download the new version from the Releases page instead.';
+    if (/error sending request|dns|resolve|connect|network|timed? ?out|unreachable|offline|tls|certificate/i.test(s)) return 'BlueMolPlot could not reach GitHub. Check the internet connection (and any proxy or firewall), then try again.';
     return 'The check did not succeed.';
   }
   /** Help → Check for updates (manual), or the check at start-up (on by default; quiet unless there is a new version). */
@@ -879,25 +879,25 @@
     try { r = await up.check(); } catch (e) { r = { supported: up.supported, available: false, error: String((e && e.message) || e) }; }
     r = r || {};
     if (!manual) {
-      if (r.available) toast('BluePlot ' + r.version + ' is available: Help → Check for updates.', 'ok', 9000);
+      if (r.available) toast('BlueMolPlot ' + r.version + ' is available: Help → Check for updates.', 'ok', 9000);
       return;
     }
     BP.ui.status(r.available ? 'An update is available' : '');
     // (a build without the update key says so as a plain note: nothing went wrong, and there is nothing to tick)
     const auto = h('input', { type: 'checkbox', checked: updatesAuto(), dataUpd: 'auto' });
     const box = r.supported === false ? [] : [
-      h('label.upd-auto', auto, 'Check for updates when BluePlot starts'),
-      h('p.dlg-note', 'A check asks GitHub for the latest release and sends nothing else. Untick the box and BluePlot checks only when you ask; it uses the network for nothing else.')];
+      h('label.upd-auto', auto, 'Check for updates when BlueMolPlot starts'),
+      h('p.dlg-note', 'A check asks GitHub for the latest release and sends nothing else. Untick the box and BlueMolPlot checks only when you ask; it uses the network for nothing else.')];
     const keep = () => { if (r.supported !== false) setUpdatesAuto(auto.checked); };
     if (!r.available) {
-      const body = [h('p', r.supported === false && r.error ? r.error : r.error ? updateErrorText(r.error) : 'BluePlot ' + r.current + ' is the latest version.'),
+      const body = [h('p', r.supported === false && r.error ? r.error : r.error ? updateErrorText(r.error) : 'BlueMolPlot ' + r.current + ' is the latest version.'),
         r.error && r.supported !== false ? h('p.dlg-note', 'The updater said: ' + r.error) : null, box];
       await dialog({ title: 'Updates', body: h('div.upd', body), buttons: [{ label: 'Close', value: null, primary: true }] });
       keep();
       return;
     }
     const self = up.selfInstall !== false;
-    const v = await dialog({ title: 'BluePlot ' + r.version + ' is available', body: h('div.upd',
+    const v = await dialog({ title: 'BlueMolPlot ' + r.version + ' is available', body: h('div.upd',
       h('p', 'You have version ' + r.current + (r.date ? '; this one was released on ' + String(r.date).slice(0, 10) : '') + '.'),
       r.notes ? h('div.upd-notes', plainNotes(r.notes)) : null,
       self ? null : h('p.dlg-note', 'This is a .deb installation: install the new .deb package from the Releases page to update.'),
@@ -1046,7 +1046,7 @@
         { sep: true },
         { label: 'Check for updates…', act: () => checkUpdates(true), visible: () => !!BP.native.updates },
         { label: 'Report a problem', act: () => BP.native.openUrl('https://github.com/fred4h/BlueMolPlot/issues') },
-        { label: 'About BluePlot', act: about }] }
+        { label: 'About BlueMolPlot', act: about }] }
     ];
   }
   function quickButtons() {

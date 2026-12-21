@@ -1,4 +1,4 @@
-/* BluePlot tests: graphs that come with imported files — charts of Excel and OpenDocument spreadsheets, and the plot
+/* BlueMolPlot tests: graphs that come with imported files — charts of Excel and OpenDocument spreadsheets, and the plot
  * a GROMACS .xvg file describes. The spreadsheets are made by tests/fixtures/make_charts.py (openpyxl), the .ods by
  * converting that workbook with LibreOffice. */
 'use strict';

@@ -1,4 +1,4 @@
-/* BluePlot tests: reading images (PNG, TIFF, BMP), operations on matrices, and the digitizer's arithmetic (src/image.js).
+/* BlueMolPlot tests: reading images (PNG, TIFF, BMP), operations on matrices, and the digitizer's arithmetic (src/image.js).
  * The images are small synthetic files whose pixels follow a formula (tools/make_image_fixtures.py). */
 'use strict';
 const { load, check, near, throws, done, fixture } = require('./harness');

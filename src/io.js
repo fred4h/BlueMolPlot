@@ -1,4 +1,4 @@
-/* BluePlot — importing and exporting data (BP.io). Every importer turns a file into
+/* BlueMolPlot — importing and exporting data (BP.io). Every importer turns a file into
  *   { sheets: [{ name, columns: [{ name?, longName, units, comments, role, type, data }] }], title, warnings }
  * which the app puts into a workbook. Formats are recognised by their content first, the extension second.
  *
@@ -332,7 +332,7 @@
   /* Excel (DrawingML, ECMA-376 part 1 §21.2) and OpenDocument (ODF 1.2 §10.x) charts become graph descriptions that
    * the app turns into graph windows of the imported book: { name, title, type, x, y, y2: axis descriptions,
    * legend, barMode, series: [{ sheet, x, y, xErr, yErr, name, type, color, axis }] }, with sheets and columns given
-   * by their position in the imported book. A series uses whole columns (BluePlot plots columns). */
+   * by their position in the imported book. A series uses whole columns (BlueMolPlot plots columns). */
   function xmlDom(xml) {
     const root = { n: '#', a: {}, k: [], t: '' }, st = [root];
     xmlWalk(xml, (t, n, a) => {
@@ -417,7 +417,7 @@
     let firstX = null, firstY = null, secondY = null;
     for (const grp of pa.k) {
       const type0 = XL_TYPES[grp.n];
-      if (!type0) { if (/Chart$/.test(grp.n)) warnings.push('A chart of a kind BluePlot does not draw (' + grp.n.replace(/Chart$/, '') + ') on sheet ' + sheetName + ' was left out.'); continue; }
+      if (!type0) { if (/Chart$/.test(grp.n)) warnings.push('A chart of a kind BlueMolPlot does not draw (' + grp.n.replace(/Chart$/, '') + ') on sheet ' + sheetName + ' was left out.'); continue; }
       const grouping = valOf(grp, 'grouping') || '', dir = valOf(grp, 'barDir'), style = valOf(grp, 'scatterStyle') || '';
       const axIds = kids(grp, 'axId').map(e => e.a.val), gx = axes[axIds[0]], yAx = axes[axIds[1]];
       const right = !!(yAx && firstY && firstY !== yAx);
@@ -508,7 +508,7 @@
     for (const s of kids(pa, 'series')) {
       const own = String(s.a['chart:class'] || '').replace(/^chart:/, '') || cls;
       let type = ODS_TYPES[own];
-      if (!type) { warnings.push('A chart of a kind BluePlot does not draw (' + own + ') on sheet ' + sheetName + ' was left out.'); continue; }
+      if (!type) { warnings.push('A chart of a kind BlueMolPlot does not draw (' + own + ') on sheet ' + sheetName + ' was left out.'); continue; }
       const y = where(s.a['chart:values-cell-range-address']);
       if (!y) continue;
       const dm = kid(s, 'domain');
@@ -676,8 +676,8 @@
   function parseJson(text) {
     let j;
     try { j = JSON.parse(text); } catch (e) { throw new Error('This is not valid JSON (' + e.message + ').'); }
-    if (j && j.format === 'blueplot-project') throw new Error('This is a BluePlot project: open it with Open project.');
-    // BluePlot's own JSON export: { columns: [{ name, units, role, type, values }] }
+    if (j && j.format === 'blueplot-project') throw new Error('This is a BlueMolPlot project: open it with Open project.');
+    // BlueMolPlot's own JSON export: { columns: [{ name, units, role, type, values }] }
     if (j && typeof j === 'object' && Array.isArray(j.columns) && j.columns.length && j.columns.every(c => c && typeof c === 'object' && Array.isArray(c.values))) {
       const cols = j.columns.map(c => col(String(c.name === undefined ? '' : c.name), c.values.map(v => (v === null ? '' : v)), { units: typeof c.units === 'string' ? c.units : '', role: D.ROLES.includes(c.role) ? c.role : 'Y', type: ['num', 'text', 'date'].includes(c.type) ? c.type : 'auto' }));
       return { sheets: [{ name: 'Sheet1', columns: finish(cols, { firstX: false }) }], warnings: [] };
@@ -745,7 +745,7 @@
     if (!f) throw new Error('Unknown file type.');
     const input = { name, bytes: b, get text() { let t = decodeText(b); if (t.charCodeAt(0) === 0xfeff) t = t.slice(1); return t; } };
     const isUtf16 = (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff) || !!utf16(b);
-    if (!f.binary && !isUtf16 && b.length && b.subarray(0, Math.min(b.length, 4096)).filter(x => x === 0).length > 8 && !opts.format) throw new Error('This looks like a binary file that BluePlot cannot read.');
+    if (!f.binary && !isUtf16 && b.length && b.subarray(0, Math.min(b.length, 4096)).filter(x => x === 0).length > 8 && !opts.format) throw new Error('This looks like a binary file that BlueMolPlot cannot read.');
     const r = f.parse(input, opts);
     r.format = f.id; r.formatName = f.name;
     for (const s of r.sheets) if (!s.columns.length) r.warnings.push('Sheet ' + s.name + ' is empty.');

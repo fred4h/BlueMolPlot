@@ -1,4 +1,4 @@
-/* BluePlot — more analysis dialogs (added to BP.analysis): global fits with shared parameters, surface fits, the list of
+/* BlueMolPlot — more analysis dialogs (added to BP.analysis): global fits with shared parameters, surface fits, the list of
  * fits that update themselves, principal components, cluster analysis, ROC curves, Kaplan–Meier survival, and tools for
  * molecular dynamics (free-energy profiles and maps, block averaging, WHAM). Uses the building blocks of analysis-ui.js. */
 (function (BP) {

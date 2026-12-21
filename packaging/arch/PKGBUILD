@@ -1,9 +1,9 @@
-# BluePlot for Arch Linux, built from this source tree:
+# BlueMolPlot for Arch Linux, built from this source tree:
 #     cd packaging/arch && makepkg -si
 # (makepkg installs the build tools listed in makedepends with -s; it asks for your password to install the package)
 # Maintainer: Frederico Henrique Do. C. R. Ferreira
 pkgname=blueplot
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc='Worksheets, scientific graphs, curve fitting and statistics (a vibe-coded program)'
 arch=('x86_64' 'aarch64')
@@ -13,12 +13,12 @@ depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'opens
 makedepends=('rust' 'python' 'pkgconf')
 options=('!lto' '!debug')
 
-# the repository this PKGBUILD belongs to (or BLUEPLOT_SRC=/path/to/BluePlot makepkg -si)
+# the repository this PKGBUILD belongs to (or BLUEPLOT_SRC=/path/to/BlueMolPlot makepkg -si)
 _repo() { printf '%s' "${BLUEPLOT_SRC:-$(cd "$startdir/../.." && pwd)}"; }
 
 prepare() {
   local r; r="$(_repo)"
-  [ -f "$r/desktop/src-tauri/Cargo.toml" ] || { echo "BluePlot sources not found in $r" >&2; return 1; }
+  [ -f "$r/desktop/src-tauri/Cargo.toml" ] || { echo "BlueMolPlot sources not found in $r" >&2; return 1; }
 }
 
 build() {
@@ -46,7 +46,7 @@ package() {
     install -Dm644 "$r/native/icons/icon_$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/blueplot.png"
   done
   install -Dm644 "$r/tools/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/blueplot.svg"
-  install -Dm644 "$r/dist/BluePlot.html" "$pkgdir/usr/share/blueplot/BluePlot.html"
+  install -Dm644 "$r/dist/BlueMolPlot.html" "$pkgdir/usr/share/blueplot/BlueMolPlot.html"
   install -Dm644 "$r/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "$r/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

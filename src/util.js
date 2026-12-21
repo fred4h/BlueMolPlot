@@ -1,4 +1,4 @@
-/* BluePlot — small helpers shared by every module (BP.util). No DOM code: the same file loads in Node for the tests. */
+/* BlueMolPlot — small helpers shared by every module (BP.util). No DOM code: the same file loads in Node for the tests. */
 (function (BP) {
   'use strict';
   const isNum = v => typeof v === 'number' && isFinite(v);

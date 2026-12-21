@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build BluePlot: the single self-contained page and the files the desktop app is built from.
+"""Build BlueMolPlot: the single self-contained page and the files the desktop app is built from.
 
-    python3 tools/build.py            # writes dist/BluePlot.html and desktop/www/index.html, and the app icons
+    python3 tools/build.py            # writes dist/BlueMolPlot.html and desktop/www/index.html, and the app icons
 
 Needs only Python 3. The PNG icons in native/icons are generated from tools/icon.svg by tools/render_icons.js (Node.js
 and Playwright) and kept in the repository, as is desktop/src-tauri/icons/icon.ico (tools/make_ico.py, Pillow).
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC, DIST, DESKTOP = ROOT / 'src', ROOT / 'dist', ROOT / 'desktop'
 ICONS = ROOT / 'native' / 'icons'
-VERSION = '0.2.1'
+VERSION = '0.2.2'
 
 
 def check_versions():
@@ -83,7 +83,7 @@ def main():
     check_versions()
     html = inline_html()
     DIST.mkdir(exist_ok=True)
-    out = DIST / 'BluePlot.html'
+    out = DIST / 'BlueMolPlot.html'
     out.write_text(html, encoding='utf-8')
     print('wrote %s (%.0f kB), version %s' % (out.relative_to(ROOT), out.stat().st_size / 1024, VERSION))
     www = DESKTOP / 'www'

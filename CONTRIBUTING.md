@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. BluePlot is a vibe-coded project: most of its code was written by an AI assistant from its
+Thank you for helping. BlueMolPlot is a vibe-coded project: most of its code was written by an AI assistant from its
 author's instructions, and changes are welcome in the same way as in any other project.
 
 - **Problems**: open an issue with what you did, what you expected and what happened; attach the data file if you

@@ -1,6 +1,6 @@
-# BluePlot user guide
+# BlueMolPlot user guide
 
-BluePlot keeps your data, graphs and results together in a **project**. The window has five parts:
+BlueMolPlot keeps your data, graphs and results together in a **project**. The window has five parts:
 
 | Part | What it is |
 |---|---|
@@ -33,26 +33,26 @@ graph can be seen at once.
 ## Projects and files
 
 - **File › Open** (Ctrl+O) opens a project (`.bplot`, or a QtiPlot or Origin project) or imports data files; you can
-  also drop files on the window. In the desktop app, double-clicking a `.bplot` file opens it in BluePlot.
+  also drop files on the window. In the desktop app, double-clicking a `.bplot` file opens it in BlueMolPlot.
 - **File › Save project** (Ctrl+S) writes one `.bplot` file (compressed JSON) with all data, graphs and results.
   *Save project as* asks for a new name.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change: data, graph settings, moving a legend.
-- If BluePlot closes with unsaved changes, it offers to restore them the next time it starts.
+- If BlueMolPlot closes with unsaved changes, it offers to restore them the next time it starts.
 
 ### Opening QtiPlot and Origin projects
 
 **File › Open** also opens whole projects of QtiPlot and Origin; what came over, and what did not, is written in the
-Results. The original file is never changed: *Save project* writes a BluePlot `.bplot`.
+Results. The original file is never changed: *Save project* writes a BlueMolPlot `.bplot`.
 
 | Project | What is opened |
 |---|---|
 | QtiPlot `.qti`, `.qti.gz` (0.7 to 0.9.8, and QtiPlot 1.x projects in the text or the XML layout) | Tables (column roles, types, dates, comments and formulas), matrices, notes, the folders, the results log and graphs: layers, curves with their colours, lines and symbols, error bars, function curves, colour maps and contours of matrices, axis titles, scales and ranges, legends, text and arrows, and the place of every window. |
 | Origin `.opj` (Origin 4 to Origin 2022b) | Workbooks with all their sheets, the columns' long names, units, comments, roles and formulas, matrices (with their X and Y ranges), notes, the results log, the folders (the windows of the active folder open, as in Origin) and graphs: layers (two layers on the same place become one layer with a right Y axis), curves with their colours, lines and symbols, error bars, function curves, colour maps, axis titles, scales and ranges, grids, legends, text and arrows. |
-| Origin `.opju` (Origin 2018 and later) | The workbooks and matrices **with their data** — numbers, text and missing values — and the column long names, units and comments; the **graphs** with their curves (line, scatter, columns and the other kinds BluePlot draws), colours, line widths and styles, symbols and their colours, error bars, axis ranges, steps and titles (with their colours), grids, the axes-only or boxed look, and the legend in the place Origin put it. Curves are named as Origin's legends name them: the first line of the column's comments, else its long name. The notes, the results log and the folders come too. Some styles (font faces, symbol details) are not read yet: for those, in Origin 2018 to 2022b or in the free *Origin Viewer*, use *File › Save Project As* with the `.opj` type, and open that file. |
+| Origin `.opju` (Origin 2018 and later) | The workbooks and matrices **with their data** — numbers, text and missing values — and the column long names, units and comments; the **graphs** with their curves (line, scatter, columns and the other kinds BlueMolPlot draws), colours, line widths and styles, symbols and their colours, error bars, axis ranges, steps and titles (with their colours), grids, the axes-only or boxed look, and the legend in the place Origin put it. Curves are named as Origin's legends name them: the first line of the column's comments, else its long name. The notes, the results log and the folders come too. Some styles (font faces, symbol details) are not read yet: for those, in Origin 2018 to 2022b or in the free *Origin Viewer*, use *File › Save Project As* with the `.opj` type, and open that file. |
 
 From both kinds of Origin projects:
 
-- **Column formulas** (`col(A)^2`, `sqrt(B)*2`, `wcol(1)/100`…) become BluePlot's kept formulas when BluePlot can
+- **Column formulas** (`col(A)^2`, `sqrt(B)*2`, `wcol(1)/100`…) become BlueMolPlot's kept formulas when BlueMolPlot can
   compute them and they give the same values as in Origin; they are then computed again when the data change. Others
   (scripts, `$(…)` substitutions, other workbooks, random numbers) stay in the column's comments as
   `Origin formula: …`, and the Results say how many.
@@ -60,12 +60,12 @@ From both kinds of Origin projects:
   of another size keep theirs (scaled with the page).
 
 Formulas of QtiPlot and Origin columns are kept in the column's comments (they are written in each program's own
-language); plot types BluePlot does not have, pictures and analysis report sheets are listed in the Results as not
+language); plot types BlueMolPlot does not have, pictures and analysis report sheets are listed in the Results as not
 imported.
 
 ### Importing data
 
-BluePlot reads the type of a file from its content and name:
+BlueMolPlot reads the type of a file from its content and name:
 
 | Format | What is read |
 |---|---|
@@ -275,7 +275,7 @@ their curves, bands and residuals), column formulas and the graphs that plot it.
 - **File › New from analysis template** (or opening a `.bpt` with File › Open) adds a fresh copy in a folder of its
   own: paste or type new data into it, and its fits, formulas and graphs follow.
 - **Analysis › Batch processing** runs a template — the active workbook, or a template file — on many data files
-  (any format BluePlot opens). The columns of each file go into the template's input columns in order; formulas and
+  (any format BlueMolPlot opens). The columns of each file go into the template's input columns in order; formulas and
   fits are done again; a **Batch summary** worksheet gathers one row per file: the fit parameters with their standard
   errors, R², and if you ask, N, mean, SD, minimum and maximum of the data. Tick *Keep a workbook and its graphs for
   each file* to keep every file's copy in a folder (one folder per file), and *Also save the graphs* for an SVG of
@@ -335,7 +335,7 @@ Delete, Ctrl+C, Ctrl+V, Ctrl+D (fill down) and Ctrl+A; in graphs V, Z, H, R, T, 
 
 ## Updates (the desktop app)
 
-Help › Check for updates… asks GitHub whether a newer BluePlot has been released. If so, it shows what is new and,
-when you agree, installs it and restarts (it asks first about unsaved changes). BluePlot also looks when it starts and
-tells you about a new version; untick *Check for updates when BluePlot starts* in that dialog to check only when you
+Help › Check for updates… asks GitHub whether a newer BlueMolPlot has been released. If so, it shows what is new and,
+when you agree, installs it and restarts (it asks first about unsaved changes). BlueMolPlot also looks when it starts and
+tells you about a new version; untick *Check for updates when BlueMolPlot starts* in that dialog to check only when you
 ask. Details: [installation guide](installation.md#updates).

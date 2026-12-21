@@ -1,4 +1,4 @@
-/* BluePlot — making graphs from data (BP.make): selected worksheet columns to plots, following the columns' roles
+/* BlueMolPlot — making graphs from data (BP.make): selected worksheet columns to plots, following the columns' roles
  * (X, Y, Z, X error, Y error, label) the way Origin and QtiPlot do; matrix and function plots; multi-panel
  * layouts (stacked, side by side, 2 × 2, double Y, inset); adding data to an existing graph. */
 (function (BP) {
@@ -241,7 +241,7 @@
       if (a.show === false) A.show = false;
     }
     if (plots.some(pl => pl.axis === 'y2')) L.axes.y2.show = true;
-    // without its own titles, the axes take the columns' names, as a graph made in BluePlot does
+    // without its own titles, the axes take the columns' names, as a graph made in BlueMolPlot does
     const first = plots[0], colName = r => { const c = r && D.colOf(project, r); return c ? D.colLabel(c) : ''; };
     if (!pie && !L.axes.x.title && first.data.x && !(spec.x && spec.x.title === '' && spec.keepTitles)) L.axes.x.title = colName(first.data.x);
     if (!pie && !L.axes.y.title && plots.length === 1) L.axes.y.title = colName(first.data.y);

@@ -1,4 +1,4 @@
-/* BluePlot — plot types (BP.plottypes): how each kind of plot gets its data, how far it reaches on the axes, and
+/* BlueMolPlot — plot types (BP.plottypes): how each kind of plot gets its data, how far it reaches on the axes, and
  * how it is drawn. Every draw function receives ctx = { P (painter), plot, d (data), ax, ay (axes with toPx),
  * frame, color, st (style with defaults), stack, off, bar, hits (points for the mouse), env, layer }.
  * Special layers (pie, polar, ternary, radar, 3D) are drawn by renderSpecial(). */

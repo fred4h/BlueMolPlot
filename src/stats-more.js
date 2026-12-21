@@ -1,4 +1,4 @@
-/* BluePlot — more statistics (added to BP.stats): principal component analysis, k-means and hierarchical clustering,
+/* BlueMolPlot — more statistics (added to BP.stats): principal component analysis, k-means and hierarchical clustering,
  * ROC curves, Kaplan–Meier survival with the log-rank test, repeated-measures ANOVA with sphericity corrections, and
  * Dunn's post-hoc test. Pure functions on arrays; checked against SciPy and scikit-learn in tests/test_stats_more.js. */
 (function (BP) {

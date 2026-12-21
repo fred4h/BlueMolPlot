@@ -1,8 +1,8 @@
 {
   "name": "blueplot",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
-  "description": "BluePlot: worksheets, scientific graphs, curve fitting and statistics",
+  "description": "BlueMolPlot: worksheets, scientific graphs, curve fitting and statistics",
   "license": "MIT",
   "author": "Frederico Henrique Do. C. R. Ferreira",
   "scripts": {

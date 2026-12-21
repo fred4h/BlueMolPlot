@@ -1,4 +1,4 @@
-/* BluePlot — analysis and statistics dialogs (BP.analysis): curve fitting with a live preview, peaks, smoothing,
+/* BlueMolPlot — analysis and statistics dialogs (BP.analysis): curve fitting with a live preview, peaks, smoothing,
  * FFT and filters, baselines, calculus, interpolation, descriptive statistics, hypothesis tests, ANOVA,
  * correlation, and the data tools (column formulas, series, sorting, filtering, reshaping, matrices).
  * Results go to the Results log (as text, never as HTML), to new columns or sheets, and to graphs. */
@@ -99,7 +99,7 @@
     for (const e of extra || []) L.plots.push(G.newPlot('function', { fn: e, range: U.extent(x), n: 300 }, { style: { color: '#2ca02c', lineWidth: 0.9, lineStyle: 'dash' } }));
     return G.toSVG(p, g);
   }
-  function setSvg(el, svg) { el.innerHTML = svg; }   // markup made by BluePlot's own SVG painter (text escaped there)
+  function setSvg(el, svg) { el.innerHTML = svg; }   // markup made by BlueMolPlot's own SVG painter (text escaped there)
 
   async function fitDialog(kind) {
     const list = curves();

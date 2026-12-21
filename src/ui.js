@@ -1,4 +1,4 @@
-/* BluePlot — interface helpers (BP.ui): building elements, icons, toasts, the status bar, dialogs with forms,
+/* BlueMolPlot — interface helpers (BP.ui): building elements, icons, toasts, the status bar, dialogs with forms,
  * drop-down menus and context menus. Text always goes in as text (never as HTML). */
 (function (BP) {
   'use strict';

@@ -1,4 +1,4 @@
-/* BluePlot — the workspace (BP.Workspace): a project's windows inside the main window, as in Origin and QtiPlot.
+/* BlueMolPlot — the workspace (BP.Workspace): a project's windows inside the main window, as in Origin and QtiPlot.
  * Windows overlap, move by their title bar, resize from any edge or corner, minimize to the bottom of the workspace,
  * maximize to fill it, and are arranged by Cascade and Tile. Closing a window hides it: it stays in the project and
  * opens again from the project explorer. Each window's place is kept in the project, so a saved project opens as it

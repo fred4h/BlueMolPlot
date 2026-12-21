@@ -57,7 +57,7 @@ check('curves of missing tables are reported', p.importInfo.warnings.some(w => /
 // everything draws and saves
 for (const g of p.windows.filter(w => w.kind === 'graph')) check('graph draws: ' + g.name, G.toSVG(p, g).length > 3000);
 const back = D.parseProject(new TextEncoder().encode(D.serialize(p)));
-check('saved as a BluePlot project and read back', back.windows.length === 6 && back.windows.find(w => w.name === 'Graph1').layers[0].plots.length === 2);
+check('saved as a BlueMolPlot project and read back', back.windows.length === 6 && back.windows.find(w => w.name === 'Graph1').layers[0].plots.length === 2);
 
 // an old project (QtiPlot 0.7.8: <widgets>, colour indexes, the old scale line)
 const old = ['QtiPlot 0.7.8 project file', '<widgets>\t2', '<table>', 'table1\t3\t2\t26.02.2006 13:40:02', 'geometry\t10\t12\t460\t222\t',

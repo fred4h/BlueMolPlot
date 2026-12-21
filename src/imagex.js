@@ -1,4 +1,4 @@
-/* BluePlot — image encoders, BP.imagex (from BlueMolecule, same author, MIT). BluePlot writes every format itself, so an image
+/* BlueMolPlot — image encoders, BP.imagex (from BlueMolecule, same author, MIT). BlueMolPlot writes every format itself, so an image
  * is the same file in every browser engine (canvas.toBlob differs between engines, and WebKit cannot write WebP).
  *   png(img, opts)    RGBA or RGB, adaptive filters, zlib level 0-9, pHYs (DPI), sRGB chunk or an ICC profile
  *   jpeg(img, opts)   baseline, no chroma subsampling, quality 1-100, Huffman tables made for the image, JFIF
@@ -414,7 +414,7 @@
       const p = icc(o.profile), c = new Bytes(); c.ascii(PRIMARIES[o.profile].name.slice(0, 79)); c.u8(0); c.u8(0); c.bytes(zlib(p, 9)); chunk('iCCP', c.done());
     }
     if (o.dpi > 0) { const ppm = Math.round(o.dpi / 0.0254), p = new Bytes(9); p.u32be(ppm); p.u32be(ppm); p.u8(1); chunk('pHYs', p.done()); }
-    const sw = new Bytes(); sw.ascii('Software'); sw.u8(0); sw.ascii(('BluePlot ' + VERSION()).trim()); chunk('tEXt', sw.done());
+    const sw = new Bytes(); sw.ascii('Software'); sw.u8(0); sw.ascii(('BlueMolPlot ' + VERSION()).trim()); chunk('tEXt', sw.done());
     const z = zlib(raw, level);
     for (let p = 0; p < z.length || p === 0; p += 1 << 18) chunk('IDAT', z.subarray(p, Math.min(z.length, p + (1 << 18))));
     chunk('IEND', new Uint8Array(0));
@@ -709,7 +709,7 @@
       strips.push(deflated ? zlib(s, o.level === undefined ? 6 : o.level) : s);
     }
     const profile = o.profile ? icc(o.profile) : null, dpi = o.dpi > 0 ? o.dpi : 72;
-    const software = ('BluePlot ' + VERSION()).trim() + '\0';
+    const software = ('BlueMolPlot ' + VERSION()).trim() + '\0';
     // tags: [tag, type (3 SHORT, 4 LONG, 5 RATIONAL, 2 ASCII, 7 UNDEFINED), values or bytes]
     const tags = [[256, 4, [W]], [257, 4, [H]], [258, 3, new Array(spp).fill(8)], [259, 3, [deflated ? 8 : 1]], [262, 3, [2]],
       [273, 4, strips.map(() => 0)], [277, 3, [spp]], [278, 4, [rows]], [279, 4, strips.map(s => s.length)],
@@ -762,7 +762,7 @@
     const smask = a ? add(`/Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, zlib(a, level)) : 0;
     const image = add(`/Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace ${iccObj ? `[/ICCBased ${iccObj} 0 R]` : '/DeviceRGB'} /BitsPerComponent 8 /Filter /FlateDecode${smask ? ` /SMask ${smask} 0 R` : ''}`, zlib(rgb, level));
     const content = add('', new TextEncoder().encode(`q ${fmt(wPt)} 0 0 ${fmt(hPt)} 0 0 cm /Im0 Do Q\n`));
-    const info = add(`/Producer (BluePlot ${VERSION()}) /Title (${String(o.title || 'BluePlot figure').replace(/[()\\]/g, '\\$&').replace(/[^\x20-\x7e]/g, '?')})`);
+    const info = add(`/Producer (BlueMolPlot ${VERSION()}) /Title (${String(o.title || 'BlueMolPlot figure').replace(/[()\\]/g, '\\$&').replace(/[^\x20-\x7e]/g, '?')})`);
     objs[catalog - 1][0] = `/Type /Catalog /Pages ${pages} 0 R`;
     objs[pages - 1][0] = `/Type /Pages /Kids [${page} 0 R] /Count 1`;
     objs[page - 1][0] = `/Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${fmt(wPt)} ${fmt(hPt)}] /Resources << /XObject << /Im0 ${image} 0 R >> >> /Contents ${content} 0 R`;

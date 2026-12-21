@@ -1,4 +1,4 @@
-/* BluePlot tests: DEFLATE, gzip, zlib and ZIP (src/zip.js) — round trips, and damaged or cut-short data, which must
+/* BlueMolPlot tests: DEFLATE, gzip, zlib and ZIP (src/zip.js) — round trips, and damaged or cut-short data, which must
  * give an error rather than wrong bytes. Every stream here is written by the test itself. */
 'use strict';
 const { load, check, throws, done } = require('./harness');

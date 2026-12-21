@@ -1,4 +1,4 @@
-// BluePlot — old Excel workbooks (.xls of Excel 5 to 2003: BIFF5 and BIFF8 in an OLE2 compound file). Numbers,
+// BlueMolPlot — old Excel workbooks (.xls of Excel 5 to 2003: BIFF5 and BIFF8 in an OLE2 compound file). Numbers,
 // texts (shared strings across CONTINUE records), cached results of formulas, booleans and dates (by the cell's number
 // format, 1900 and 1904 date systems). Written from Microsoft's [MS-CFB] and [MS-XLS] specifications.
 (function (BP) {
@@ -85,7 +85,7 @@
         throw new Error('This compound file holds no Excel workbook.');
       }
     } else if (b.length >= 4 && [0x09, 0x0209, 0x0409].includes(b[0] | (b[1] << 8))) {
-      throw new Error('This is an Excel 2–4 worksheet, older than BluePlot can read: save it as .xlsx (or .xls) in Excel or LibreOffice.');
+      throw new Error('This is an Excel 2–4 worksheet, older than BlueMolPlot can read: save it as .xlsx (or .xls) in Excel or LibreOffice.');
     } else throw new Error('This is not an Excel workbook.');
     const dv = new DataView(wb.buffer, wb.byteOffset, wb.byteLength);
     const u16 = p => dv.getUint16(p, true), u32 = p => dv.getUint32(p, true);

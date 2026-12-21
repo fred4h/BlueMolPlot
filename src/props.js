@@ -1,4 +1,4 @@
-/* BluePlot — the properties panel (BP.props): what the selection is, and its settings. Worksheet columns, sheets
+/* BlueMolPlot — the properties panel (BP.props): what the selection is, and its settings. Worksheet columns, sheets
  * and books; graph pages, layers, axes, plots and annotations; matrices. Every change is one undoable step. */
 (function (BP) {
   'use strict';

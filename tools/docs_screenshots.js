@@ -8,7 +8,7 @@ const OUT = path.join(__dirname, '..', 'docs', 'images');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
   await page.addInitScript(() => { try { localStorage.clear(); } catch (e) { /* ignore */ } });
-  await page.goto('file://' + path.join(__dirname, '..', 'dist', 'BluePlot.html'));
+  await page.goto('file://' + path.join(__dirname, '..', 'dist', 'BlueMolPlot.html'));
   await page.waitForFunction(() => window.BP && BP.app && BP.app.project);
   const ev = (fn, a) => page.evaluate(fn, a);
   const shot = async n => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, n + '.png') }); console.log('docs/images/' + n + '.png'); };

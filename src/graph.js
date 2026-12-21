@@ -1,4 +1,4 @@
-/* BluePlot — graphs (BP.graph): the graph model, axes and ticks, page layout, legends, annotations, rendering
+/* BlueMolPlot — graphs (BP.graph): the graph model, axes and ticks, page layout, legends, annotations, rendering
  * through BP.draw painters, hit testing for the mouse, and figure export. Plot types live in BP.plottypes.
  *
  * graph  = { kind: 'graph', page: { width, height (mm), bg, font, fontSize, lineScale, palette, theme }, layers: [layer] }
@@ -18,7 +18,7 @@
 
   // ---------------------------------------------------------------- model
   const THEMES = {
-    default: { name: 'BluePlot', font: 'sans', fontSize: 10, frame: true, ticks: 'out', grid: false, bg: '#ffffff', layerBg: 'none', fg: '#1a1a1a', gridColor: '#d9dde3', lineScale: 1, mirror: false },
+    default: { name: 'BlueMolPlot', font: 'sans', fontSize: 10, frame: true, ticks: 'out', grid: false, bg: '#ffffff', layerBg: 'none', fg: '#1a1a1a', gridColor: '#d9dde3', lineScale: 1, mirror: false },
     classic: { name: 'Classic (box, ticks in)', font: 'sans', fontSize: 11, frame: true, ticks: 'in', grid: false, bg: '#ffffff', layerBg: 'none', fg: '#000000', gridColor: '#cccccc', lineScale: 1.2, mirror: true, palette: 'classic', boldTitles: true },
     minimal: { name: 'Minimal (open axes)', font: 'sans', fontSize: 10, frame: false, ticks: 'out', grid: false, bg: '#ffffff', layerBg: 'none', fg: '#222222', gridColor: '#dddddd', lineScale: 1, mirror: false },
     grid: { name: 'Grey panel with grid', font: 'sans', fontSize: 10, frame: false, ticks: 'out', grid: true, bg: '#ffffff', layerBg: '#ebebeb', fg: '#222222', gridColor: '#ffffff', lineScale: 1, mirror: false, gridWidth: 1 },

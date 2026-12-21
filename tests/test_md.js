@@ -1,4 +1,4 @@
-/* BluePlot tests: free-energy profiles and maps, block averaging and WHAM (src/md.js), against independent NumPy
+/* BlueMolPlot tests: free-energy profiles and maps, block averaging and WHAM (src/md.js), against independent NumPy
  * implementations (tools/make_md_reference.py). */
 'use strict';
 const { load, check, near, throws, done, fixture } = require('./harness');

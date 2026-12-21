@@ -1,4 +1,4 @@
-/* BluePlot — formulas (BP.formula): a small, safe expression language for column values, function plots and
+/* BlueMolPlot — formulas (BP.formula): a small, safe expression language for column values, function plots and
  * user-defined fitting functions. Formulas are parsed and turned into closures; nothing is passed to eval, so a
  * formula stored in a project file can only compute numbers.
  *

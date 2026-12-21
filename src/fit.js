@@ -1,4 +1,4 @@
-/* BluePlot — curve fitting (BP.fit): linear regression (with intercept or through the origin), polynomials,
+/* BlueMolPlot — curve fitting (BP.fit): linear regression (with intercept or through the origin), polynomials,
  * multiple linear regression, and nonlinear least squares by Levenberg–Marquardt for a library of built-in models
  * or any user formula. Weights, fixed parameters and bounds; standard errors, t and p values, confidence intervals,
  * R², adjusted R², reduced χ², AIC/BIC; confidence and prediction bands; finding X from Y.

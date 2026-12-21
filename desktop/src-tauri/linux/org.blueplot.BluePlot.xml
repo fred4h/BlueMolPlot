@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-blueplot-project">
-    <comment>BluePlot project</comment>
+    <comment>BlueMolPlot project</comment>
     <glob pattern="*.bplot"/>
     <sub-class-of type="application/gzip"/>
   </mime-type>

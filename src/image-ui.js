@@ -1,4 +1,4 @@
-/* BluePlot — image dialogs (added to BP.analysis): operations on the active matrix (an imported picture or any matrix),
+/* BlueMolPlot — image dialogs (added to BP.analysis): operations on the active matrix (an imported picture or any matrix),
  * line profiles, particle counting, colour channels, and the digitizer that reads data points off a picture of a graph. */
 (function (BP) {
   'use strict';

@@ -1,4 +1,4 @@
-/* BluePlot — signal processing (BP.signal): FFT of any length (radix 2 and Bluestein), spectra with windows, FFT
+/* BlueMolPlot — signal processing (BP.signal): FFT of any length (radix 2 and Bluestein), spectra with windows, FFT
  * filters, smoothing (adjacent averaging, Savitzky–Golay, median, Gaussian, LOWESS), derivatives and integrals,
  * interpolation (linear, natural cubic spline, Akima, PCHIP), baselines (asymmetric least squares, iterative
  * polynomial, anchor points), peak finding with prominences, widths and areas (as scipy.signal.find_peaks),

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The BluePlot window: core events and BluePlot's own commands (open, save, read, clipboard...), which the app defines and checks itself.",
+  "description": "The BlueMolPlot window: core events and BlueMolPlot's own commands (open, save, read, clipboard...), which the app defines and checks itself.",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

@@ -1,4 +1,4 @@
-/* BluePlot — analysis templates and batch processing. A template is a workbook with what depends on it: the graphs
+/* BlueMolPlot — analysis templates and batch processing. A template is a workbook with what depends on it: the graphs
  * that plot it, the fits kept on its data (Fits that update themselves) and its column formulas. Saved as a .bpt file,
  * it opens as a fresh copy to put new data into. Batch processing runs a template on many data files: each file's
  * columns go into the template's input columns, formulas and fits are done again, and the results (fit parameters, R²,
@@ -46,7 +46,7 @@
     const cols = opts.cols || defaultInputs(sheet, dep.fits);
     const t = JSON.parse(D.stringify({ windows: dep.windows, fits: dep.fits }));
     for (const w of t.windows) delete w.geom;
-    return { format: FORMAT, version: 1, name: book.name, created: new Date().toISOString(), app: 'BluePlot ' + (BP.version || ''), windows: t.windows, fits: t.fits, input: { book: bookId, sheet: sheet.id, cols } };
+    return { format: FORMAT, version: 1, name: book.name, created: new Date().toISOString(), app: 'BlueMolPlot ' + (BP.version || ''), windows: t.windows, fits: t.fits, input: { book: bookId, sheet: sheet.id, cols } };
   }
   const fromJSON = v => (v === null ? NaN : v && typeof v === 'object' ? (v.$n === 'Infinity' ? Infinity : v.$n === '-Infinity' ? -Infinity : NaN) : v);
   /** Check and read a template file. */
@@ -54,7 +54,7 @@
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     let t;
     try { t = JSON.parse(new TextDecoder('utf-8').decode(BP.zip.isGzip(b) ? BP.zip.gunzip(b) : b)); } catch (e) { throw new Error('The template file is damaged (' + e.message + ').'); }
-    if (!t || t.format !== FORMAT || !Array.isArray(t.windows) || !t.input) throw new Error('This is not a BluePlot analysis template.');
+    if (!t || t.format !== FORMAT || !Array.isArray(t.windows) || !t.input) throw new Error('This is not a BlueMolPlot analysis template.');
     if (!t.windows.some(w => w && w.id === t.input.book && w.kind === 'book')) throw new Error('The template has no workbook for its data.');
     t.fits = Array.isArray(t.fits) ? t.fits : [];
     return t;

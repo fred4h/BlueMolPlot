@@ -1,4 +1,4 @@
-// BluePlot — arrays of numbers from MATLAB (.mat v4, v5, v7, v7.3), netCDF (classic, 64-bit offsets, CDF-5,
+// BlueMolPlot — arrays of numbers from MATLAB (.mat v4, v5, v7, v7.3), netCDF (classic, 64-bit offsets, CDF-5,
 // netCDF-4) and HDF5 files, as worksheets (vectors, tables) and matrices (arrays of two or more dimensions).
 // Written from MathWorks' MAT-file format description, Unidata's netCDF file format specification and the HDF5 file
 // format specification.
@@ -359,7 +359,7 @@
     let r, kind;
     if (isMat73(b)) { r = parseMat73(b); kind = 'MATLAB 7.3'; }
     else if (isMat5(b)) { r = parseMat5(b); kind = 'MATLAB ' + String.fromCharCode.apply(null, b.subarray(7, 10)); }
-    else { const l = v4Layout(b); if (!l) throw new Error('This is not a MATLAB MAT-file BluePlot can read.'); r = { vars: parseMat4(b, l.le), warnings: [] }; kind = 'MATLAB 4'; }
+    else { const l = v4Layout(b); if (!l) throw new Error('This is not a MATLAB MAT-file BlueMolPlot can read.'); r = { vars: parseMat4(b, l.le), warnings: [] }; kind = 'MATLAB 4'; }
     const t = toTables(r.vars, { base: 1, source: 'MATLAB' });
     return finishResult(t, r.vars, r.warnings, kind);
   }
@@ -368,7 +368,7 @@
     if (vars.length > MAX_INFO) lines.push('… and ' + (vars.length - MAX_INFO) + ' more');
     warnings = (warnings || []).map(w => (w && w.opaque ? (w.opaque.length ? w.opaque.join(', ') + ': ' : '') + 'MATLAB objects (functions, tables, strings, datetimes…) cannot be read; save them as plain arrays (table2array, char, datenum).' : w));
     const res = { sheets: t.sheets, matrices: t.matrices, warnings: warnings.concat(t.warnings), info: kind + ' file with ' + vars.length + ' variable' + (vars.length === 1 ? '' : 's') + (lines.length ? ':\n' + lines.join('\n') : '') };
-    if (!res.sheets.length && !res.matrices.length) throw new Error('The file has no numbers or texts BluePlot can import.' + (res.warnings.length ? ' ' + res.warnings.join(' ') : ''));
+    if (!res.sheets.length && !res.matrices.length) throw new Error('The file has no numbers or texts BlueMolPlot can import.' + (res.warnings.length ? ' ' + res.warnings.join(' ') : ''));
     return res;
   }
 

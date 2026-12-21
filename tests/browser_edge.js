@@ -1,7 +1,7 @@
 /* Edge cases, in Chromium: every plot type and every analysis on awkward data (empty, one value, constant, text mixed
  * with numbers, huge and tiny numbers, negatives on log axes), long undo/redo runs, save and reopen, files that are
  * not what their name says, and a workspace squeezed into a small window. Errors may be refused with a message, but
- * nothing may throw.   node tests/browser_edge.js   (PAGE=file:///…/dist/BluePlot.html for the built file) */
+ * nothing may throw.   node tests/browser_edge.js   (PAGE=file:///…/dist/BlueMolPlot.html for the built file) */
 const { chromium } = require('playwright');
 const path = require('path');
 const PAGE = process.env.PAGE || 'file://' + path.join(__dirname, '..', 'src', 'index.html');

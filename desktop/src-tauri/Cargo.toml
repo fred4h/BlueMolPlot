@@ -1,10 +1,10 @@
 [package]
 name = "blueplot"
-version = "0.2.0"
+version = "0.2.1"
 description = "BluePlot: worksheets, scientific graphs, curve fitting and statistics"
 authors = ["Frederico Henrique Do. C. R. Ferreira"]
 license = "MIT"
-repository = "https://github.com/fred4h/BluePlot"
+repository = "https://github.com/fred4h/BlueMolPlot"
 edition = "2021"
 rust-version = "1.77.2"
 

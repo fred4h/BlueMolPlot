@@ -2,7 +2,7 @@
 
 BluePlot is a desktop program of its own on Linux, Windows and macOS: a native window with BluePlot's name and icon,
 made with Tauri 2, and a built-in updater that works as BlueMolecule's does. All downloads are on the
-[Releases page](https://github.com/fred4h/BluePlot/releases):
+[Releases page](https://github.com/fred4h/BlueMolPlot/releases):
 
 | Download | For |
 |---|---|
@@ -25,8 +25,8 @@ you don't need to download them.
 ### The AppImage (any distribution, Arch included)
 
 ```bash
-chmod +x BluePlot_0.2.0_amd64.AppImage
-./BluePlot_0.2.0_amd64.AppImage data.csv
+chmod +x BluePlot_0.2.1_amd64.AppImage
+./BluePlot_0.2.1_amd64.AppImage data.csv
 ```
 
 It brings its own libraries and needs nothing installed. Gear Lever or AppImageLauncher add it to the applications
@@ -39,7 +39,7 @@ If it does not start and mentions FUSE, install `fuse2` (`sudo pacman -S fuse2` 
 ### The .deb package (Ubuntu, Kubuntu, Debian…)
 
 ```bash
-sudo apt install ./BluePlot_0.2.0_amd64.deb
+sudo apt install ./BluePlot_0.2.1_amd64.deb
 ```
 
 This installs the `blueplot` command, a menu entry, the `.bplot` file type, and **Open with → BluePlot** for CSV,
@@ -53,7 +53,7 @@ page). Remove it with `sudo apt remove blue-plot` (the package name; the command
 
 ```bash
 sudo pacman -S --needed git base-devel rust python webkit2gtk-4.1
-git clone https://github.com/fred4h/BluePlot.git
+git clone https://github.com/fred4h/BlueMolPlot.git
 cd BluePlot/packaging/arch
 makepkg -si
 ```

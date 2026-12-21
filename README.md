@@ -85,7 +85,7 @@ Not there (yet): a scripting console, connections to database servers (SQLite fi
 
 ## Install
 
-Download the latest release from the **[Releases page](https://github.com/fred4h/BluePlot/releases)**. BluePlot is a
+Download the latest release from the **[Releases page](https://github.com/fred4h/BlueMolPlot/releases)**. BluePlot is a
 desktop program of its own (its own window and icon, not a browser tab) with a built-in updater:
 
 | System | Download | Install |

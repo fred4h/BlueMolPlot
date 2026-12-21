@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 /// Bytes per bp_read reply.
 const READ_MAX: u64 = 64 * 1024 * 1024;
 /// Where releases announce themselves to the updater.
-const UPDATE_URL: &str = "https://github.com/fred4h/BluePlot/releases/latest/download/latest.json";
+const UPDATE_URL: &str = "https://github.com/fred4h/BlueMolPlot/releases/latest/download/latest.json";
 /// The self-test of the cloud builds: what the page checks and reports.
 const SELF_TEST_JS: &str = include_str!("selftest.js");
 

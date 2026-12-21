@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC, DIST, DESKTOP = ROOT / 'src', ROOT / 'dist', ROOT / 'desktop'
 ICONS = ROOT / 'native' / 'icons'
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 
 
 def check_versions():

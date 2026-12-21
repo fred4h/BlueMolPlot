@@ -1,6 +1,6 @@
 {
   "name": "blueplot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "BluePlot: worksheets, scientific graphs, curve fitting and statistics",
   "license": "MIT",

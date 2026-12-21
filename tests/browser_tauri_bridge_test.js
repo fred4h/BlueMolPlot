@@ -119,8 +119,8 @@ function mockTauri(files, opts) {
   await page.click('#log-copy').catch(() => {});
   await sleep(200);
   check('copying the results goes through the host clipboard', await page.evaluate(() => typeof window.__copied === 'string' && window.__copied.includes('hello from the results')), await page.evaluate(() => window.__copied));
-  await page.evaluate(() => { window.open('https://github.com/fred4h/BluePlot/issues'); });
-  check('window.open of a web address opens the default browser', await page.evaluate(() => window.__opened === 'https://github.com/fred4h/BluePlot/issues'));
+  await page.evaluate(() => { window.open('https://github.com/fred4h/BlueMolPlot/issues'); });
+  check('window.open of a web address opens the default browser', await page.evaluate(() => window.__opened === 'https://github.com/fred4h/BlueMolPlot/issues'));
   await page.context().close();
 
   log('an update for the AppImage: the dialog, notes as text, the start-up box, unsaved work, install');
@@ -181,7 +181,7 @@ function mockTauri(files, opts) {
   const debBtns = await dlgButtons(page);
   check('the .deb case', debBtns.includes('Open the Releases page') && !debBtns.includes('Install and restart') && /\.deb installation/.test(await dlgText(page)), debBtns);
   await clickDlg(page, 'Open the Releases page');
-  check('which opens in the browser', await page.evaluate(() => window.__opened) === 'https://github.com/fred4h/BluePlot/releases/latest');
+  check('which opens in the browser', await page.evaluate(() => window.__opened) === 'https://github.com/fred4h/BlueMolPlot/releases/latest');
   check('and installs nothing', !(await page.evaluate(() => window.__calls.some(c => c[0] === 'bp_update_install'))));
   await page.context().close();
 
@@ -202,7 +202,7 @@ function mockTauri(files, opts) {
   const tb = await dlgText(page);
   check('a build without the key says so as a note, not as a failed check, and offers no start-up check', !/did not succeed/.test(tb) && !/when BluePlot starts/.test(tb) && !/updater said/.test(tb), tb);
   await page.context().close();
-  page = await open(mockTauri([], { updates: true, update: { supported: true, available: false, current: '0.1.0', error: 'error sending request for url (https://github.com/fred4h/BluePlot/releases/latest/download/latest.json): dns error' } }));
+  page = await open(mockTauri([], { updates: true, update: { supported: true, available: false, current: '0.1.0', error: 'error sending request for url (https://github.com/fred4h/BlueMolPlot/releases/latest/download/latest.json): dns error' } }));
   await helpMenu(page, 'Check for updates');
   await waitDlg(page, /could not reach GitHub/);
   check('no network: plain words, and what the updater said', /The updater said: error sending request/.test(await dlgText(page)));

@@ -1,10 +1,12 @@
 # Changes
 
-## Unreleased
+## 0.2.1 — 2026-12-21
 
 - The workspace scrolls right and down as far as the windows reach (scroll bars, wheel, trackpad, or a drag on its
   empty background); dragging or resizing a window past an edge scrolls it, and a window shown from the explorer is
   scrolled into view.
+- Links, the updater and the Arch package point to the repository's new name, fred4h/BlueMolPlot (installed copies
+  still find their updates: GitHub forwards the old address).
 - The desktop app looks for updates when it starts (on by default; untick *Check for updates when BluePlot starts* in
   Help › Check for updates to check only when you ask).
 

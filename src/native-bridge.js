@@ -113,7 +113,7 @@
   const updates = kind === 'tauri-app' ? Object.freeze({
     supported: !!(G.BP_TAURI && G.BP_TAURI.updates),
     selfInstall: !(G.BP_TAURI && G.BP_TAURI.os === 'linux' && !G.BP_TAURI.appImage),
-    openReleases: () => invoke('bp_open_url', { url: 'https://github.com/fred4h/BluePlot/releases/latest' }),
+    openReleases: () => invoke('bp_open_url', { url: 'https://github.com/fred4h/BlueMolPlot/releases/latest' }),
     check: () => invoke('bp_update_check'),
     install: () => invoke('bp_update_install')
   }) : null;

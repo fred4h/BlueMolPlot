@@ -2,7 +2,7 @@
  * shortcuts, undo, opening, importing, saving and exporting, the results log, and the matrix and notes windows. */
 (function (BP) {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
   BP.version = VERSION;
   const { $, h, icon, clear, toast, dialog, form } = BP.ui, D = BP.data, G = BP.graph, U = BP.util;
   const PREFS_KEY = 'blueplot.prefs', AUTOSAVE_KEY = 'blueplot.autosave';
@@ -845,7 +845,7 @@
       h('h2', 'BluePlot ' + VERSION),
       h('p', 'Data management, scientific graphs, curve fitting and statistics, in the spirit of Origin and QtiPlot.'),
       h('p', 'By Frederico Henrique Do. C. R. Ferreira · MIT License'),
-      h('p', h('a', { href: 'https://github.com/fred4h/BluePlot', target: '_blank', rel: 'noopener' }, 'github.com/fred4h/BluePlot')),
+      h('p', h('a', { href: 'https://github.com/fred4h/BlueMolPlot', target: '_blank', rel: 'noopener' }, 'github.com/fred4h/BlueMolPlot')),
       h('p.dim', 'Running as ' + (BP.native.kind === 'tauri-app' ? 'the desktop app' + (info ? ' on ' + info.os : '') + (T.appImage ? ' (AppImage)' : '') : 'a web page') + '.'),
       h('div.vibe', 'A vibe-coded project: the code was written by an AI assistant (Claude, by Anthropic) following the author’s instructions and checked with automated tests (statistics and fits against SciPy). As with any software, check results that matter.')),
       buttons: (BP.native.updates ? [{ label: 'Check for updates…', value: 'updates' }] : []).concat([{ label: 'Close', value: null, primary: true }]) });
@@ -1045,7 +1045,7 @@
         { label: 'Examples', items: BP.examples.LIST.map(e => ({ label: e.name, act: () => openExample(e.id) })) },
         { sep: true },
         { label: 'Check for updates…', act: () => checkUpdates(true), visible: () => !!BP.native.updates },
-        { label: 'Report a problem', act: () => BP.native.openUrl('https://github.com/fred4h/BluePlot/issues') },
+        { label: 'Report a problem', act: () => BP.native.openUrl('https://github.com/fred4h/BlueMolPlot/issues') },
         { label: 'About BluePlot', act: about }] }
     ];
   }

@@ -3,11 +3,11 @@
 # (makepkg installs the build tools listed in makedepends with -s; it asks for your password to install the package)
 # Maintainer: Frederico Henrique Do. C. R. Ferreira
 pkgname=blueplot
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Worksheets, scientific graphs, curve fitting and statistics (a vibe-coded program)'
 arch=('x86_64' 'aarch64')
-url='https://github.com/fred4h/BluePlot'
+url='https://github.com/fred4h/BlueMolPlot'
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'openssl' 'hicolor-icon-theme' 'shared-mime-info' 'desktop-file-utils' 'xdg-utils')
 makedepends=('rust' 'python' 'pkgconf')

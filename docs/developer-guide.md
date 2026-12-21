@@ -138,12 +138,12 @@ differs.
    last job puts the systems together again, as two builds that finish at the same moment can overwrite each other's
    entries, and says which system is missing if a build failed.
 4. If a release build fails, fix the workflow on `main` and build the release again without a new tag:
-   `gh workflow run release.yml --repo fred4h/BluePlot -f tag=vX.Y.Z` (add `-f systems=windows` to build one system
+   `gh workflow run release.yml --repo fred4h/BlueMolPlot -f tag=vX.Y.Z` (add `-f systems=windows` to build one system
    again). It uses the workflow of `main` with the code of the tag, `desktop/updater-key.pub` included, and attaches
    to the existing release; a fix in the app itself needs a new tag.
 
 The repository must be **public**: installed copies read `latest.json` from
-`https://github.com/fred4h/BluePlot/releases/latest/download/latest.json` without signing in.
+`https://github.com/fred4h/BlueMolPlot/releases/latest/download/latest.json` without signing in.
 
 **The update key** is BluePlot's own, made once by the maintainer on their own computer:
 

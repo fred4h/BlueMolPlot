@@ -1,4 +1,4 @@
-/* BluePlot desktop self-test (blueplot --self-test=report.json [files…]), run by the cloud builds on each system.
+/* BlueMolPlot desktop self-test (blueplot --self-test=report.json [files…]), run by the cloud builds on each system.
  * It checks what the desktop engine must do: the page starts, the files named on the command line arrive through the
  * native bridge and are imported, a graph is drawn and turned into a picture, statistics and a fit run, and a save
  * goes through the host. The host writes the report (and report.png) and exits: 0 when every check passed. */

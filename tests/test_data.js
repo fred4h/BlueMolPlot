@@ -87,7 +87,7 @@ check('gzip project', p3.name === 'Test' && p3.windows[0].sheets[0].columns[1].d
 const nanCol = D.addColumn(p.windows[0].sheets[0], { data: [1, NaN, 3] });
 const p4 = D.parseProject(new TextEncoder().encode(D.serialize(p)));
 check('NaN survives', isNaN(p4.windows[0].sheets[0].columns.find(x => x.id === nanCol.id).data[1]));
-throws('not a project', () => D.parseProject(new TextEncoder().encode('{"a":1}')), /not a BluePlot project/);
+throws('not a project', () => D.parseProject(new TextEncoder().encode('{"a":1}')), /not a BlueMolPlot project/);
 const dup = D.duplicateWindow(p, p.windows[0]);
 check('duplicate', dup.name === 'Book3' && dup.id !== p.windows[0].id && dup.sheets[0].id !== p.windows[0].sheets[0].id);
 // ---- fixes from the December 2026 bug hunt

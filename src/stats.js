@@ -1,4 +1,4 @@
-/* BluePlot — statistics (BP.stats): distributions, descriptive statistics, hypothesis tests, ANOVA, nonparametric
+/* BlueMolPlot — statistics (BP.stats): distributions, descriptive statistics, hypothesis tests, ANOVA, nonparametric
  * and normality tests, correlation, and the least-squares solver shared with fitting. Each method is written from
  * its published description (references in the comments). Missing values (NaN) are left out. No DOM code. */
 (function (BP) {

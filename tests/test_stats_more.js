@@ -1,4 +1,4 @@
-/* BluePlot tests: PCA, clustering, ROC, Kaplan–Meier and log-rank, repeated-measures ANOVA, Dunn's test
+/* BlueMolPlot tests: PCA, clustering, ROC, Kaplan–Meier and log-rank, repeated-measures ANOVA, Dunn's test
  * (src/stats-more.js), against scikit-learn, SciPy and NumPy (tools/make_stats_more_reference.py). */
 'use strict';
 const { load, check, near, throws, done, fixture } = require('./harness');

@@ -1,6 +1,6 @@
 /* The analyses added in December 2026, in Chromium: global and surface fits, fits that update themselves, PCA, cluster
  * analysis, ROC, survival, repeated-measures ANOVA, Dunn's test and the molecular dynamics tools.
- *   node tests/browser_analysis.js   (PAGE=file:///…/dist/BluePlot.html for the built file) */
+ *   node tests/browser_analysis.js   (PAGE=file:///…/dist/BlueMolPlot.html for the built file) */
 const { chromium } = require('playwright');
 const path = require('path');
 const PAGE = process.env.PAGE || 'file://' + path.join(__dirname, '..', 'src', 'index.html');

@@ -1,4 +1,4 @@
-/* BluePlot — 3D layers (BP.plot3d): a box with grids on its back walls, tick labels, and scatter, line (trajectory)
+/* BlueMolPlot — 3D layers (BP.plot3d): a box with grids on its back walls, tick labels, and scatter, line (trajectory)
  * and surface plots drawn with the painter's algorithm. The view is layer.view3d = { az, el (degrees), persp }.
  * Works with every painter (screen, SVG, PDF, EPS): everything is flat polygons, lines and text. */
 (function (BP) {

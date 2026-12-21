@@ -1,4 +1,4 @@
-// BluePlot — SQLite database files (.db, .sqlite): every table as a worksheet. Reads the file directly (table and
+// BlueMolPlot — SQLite database files (.db, .sqlite): every table as a worksheet. Reads the file directly (table and
 // index b-trees, overflow pages, WITHOUT ROWID tables, UTF-8 and UTF-16 texts). Written from the SQLite database file
 // format documentation.
 (function (BP) {
@@ -158,7 +158,7 @@
         sheets.push({ name: t.name, columns });
       } catch (e) { warnings.push('Table ' + t.name + ' could not be read (' + e.message + ').'); }
     }
-    if (!sheets.length) throw new Error('The database has no tables BluePlot can read.' + (warnings.length ? ' ' + warnings.join(' ') : ''));
+    if (!sheets.length) throw new Error('The database has no tables BlueMolPlot can read.' + (warnings.length ? ' ' + warnings.join(' ') : ''));
     return { sheets, warnings, info: 'SQLite database with ' + tables.length + ' table' + (tables.length === 1 ? '' : 's') + ': ' + tables.map(t => t.name).join(', ') + (views.length ? '\nViews (not imported): ' + views.join(', ') : '') };
   }
 

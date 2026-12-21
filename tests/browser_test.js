@@ -1,7 +1,7 @@
-/* BluePlot in a real browser (Chromium through Playwright): the page starts without errors, and the main workflows
+/* BlueMolPlot in a real browser (Chromium through Playwright): the page starts without errors, and the main workflows
  * work through the interface — typing and pasting data, formulas, plotting, graph tools, fitting, peaks, statistics,
  * undo, exporting figures and saving and reopening a project. Screenshots go to OUT (default /tmp/bpui).
- *   node tests/browser_test.js            (PAGE=file:///…/dist/BluePlot.html to test the built single file) */
+ *   node tests/browser_test.js            (PAGE=file:///…/dist/BlueMolPlot.html to test the built single file) */
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 const OUT = process.env.OUT || '/tmp/bpui';

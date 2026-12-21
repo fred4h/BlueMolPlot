@@ -1,7 +1,7 @@
 /* Analysis templates and batch processing in Chromium: a workbook with a column formula, a fit that updates itself and
  * its graph becomes a template; batch processing runs it on several files and gathers the fit parameters; a template
  * file opens as a fresh copy whose fit follows new data.
- *   node tests/browser_batch.js   (PAGE=file:///…/dist/BluePlot.html for the built file) */
+ *   node tests/browser_batch.js   (PAGE=file:///…/dist/BlueMolPlot.html for the built file) */
 const { chromium } = require('playwright');
 const path = require('path');
 const PAGE = process.env.PAGE || 'file://' + path.join(__dirname, '..', 'src', 'index.html');
@@ -103,7 +103,7 @@ const check = (name, ok, detail) => { if (ok) passed++; else { failed++; fails.p
   check('template file: a fresh copy in its own folder, shown', fresh.folder && fresh.open && fresh.name !== 'Calib', fresh);
   check('template file: its fit follows new data', Math.abs(fresh.before - setup.last.params[1].value) < 1e-9 && Math.abs(fresh.after + 2) < 1e-9, fresh);
   const bad = await ev(() => { try { BP.batch.parseTemplate(new TextEncoder().encode('{"format":"blueplot-template"}')); return 'no error'; } catch (e) { return e.message; } });
-  check('template file: a damaged one says so', /not a BluePlot analysis template/.test(bad), bad);
+  check('template file: a damaged one says so', /not a BlueMolPlot analysis template/.test(bad), bad);
 
   // the dialogs open from the menus
   await ev(() => BP.app.showWindow(BP.app.project.windows.find(w => w.name === 'Calib').id));

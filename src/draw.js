@@ -1,4 +1,4 @@
-/* BluePlot — drawing (BP.draw): one set of drawing calls with four back ends, so that a graph looks the same on
+/* BlueMolPlot — drawing (BP.draw): one set of drawing calls with four back ends, so that a graph looks the same on
  * screen and in every exported file.
  *   canvasPainter(ctx, scale)   the screen and raster images (PNG, TIFF, JPEG…)
  *   svgPainter(w, h)            SVG (text stays text)
@@ -131,7 +131,7 @@
     muted: ['#332288', '#88ccee', '#44aa99', '#117733', '#999933', '#ddcc77', '#cc6677', '#882255', '#aa4499'],
     gray: ['#000000', '#555555', '#888888', '#aaaaaa', '#333333', '#777777']
   };
-  const PALETTE_NAMES = { default: 'BluePlot (default)', classic: 'Classic (black, red, blue…)', okabe: 'Okabe–Ito (colour-blind safe)', bright: 'Tol bright (colour-blind safe)', muted: 'Tol muted (colour-blind safe)', gray: 'Grayscale' };
+  const PALETTE_NAMES = { default: 'BlueMolPlot (default)', classic: 'Classic (black, red, blue…)', okabe: 'Okabe–Ito (colour-blind safe)', bright: 'Tol bright (colour-blind safe)', muted: 'Tol muted (colour-blind safe)', gray: 'Grayscale' };
 
   // ---------------------------------------------------------------- symbols
   const SYMBOLS = ['circle', 'square', 'triangle', 'diamond', 'triangle-down', 'cross', 'plus', 'star', 'pentagon', 'hexagon', 'dot'];
@@ -279,7 +279,7 @@
       },
       done(title) {
         return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${n(width)}pt" height="${n(height)}pt" viewBox="0 0 ${n(width)} ${n(height)}">\n` +
-          (title ? `<title>${xmlEsc(title)}</title>\n` : '') + `<desc>Made with BluePlot ${xmlEsc(BP.version || '')}</desc>\n` + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n';
+          (title ? `<title>${xmlEsc(title)}</title>\n` : '') + `<desc>Made with BlueMolPlot ${xmlEsc(BP.version || '')}</desc>\n` + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n';
       }
     };
   }
@@ -400,11 +400,11 @@
         }
       },
       done(title) {
-        const body = ops.join('\n'), safeTitle = String(title || 'BluePlot figure').replace(/[^\x20-\x7e]/g, '?');
+        const body = ops.join('\n'), safeTitle = String(title || 'BlueMolPlot figure').replace(/[^\x20-\x7e]/g, '?');
         const enc = new TextEncoder();
         if (!pdf) {
           const reenc = [...new Set([...body.matchAll(/\/([A-Za-z-]+)-Latin1 findfont/g)].map(m => m[1]))].map(f => `/${f} findfont dup length dict begin {1 index /FID ne {def} {pop pop} ifelse} forall /Encoding ISOLatin1Encoding def currentdict end /${f}-Latin1 exch definefont pop`).join('\n');
-          return `%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 ${Math.ceil(width)} ${Math.ceil(height)}\n%%HiResBoundingBox: 0 0 ${n(width)} ${n(height)}\n%%Title: ${safeTitle}\n%%Creator: BluePlot ${BP.version || ''}\n%%LanguageLevel: 2\n%%EndComments\n${reenc}\n${body}\nshowpage\n%%EOF\n`;
+          return `%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 ${Math.ceil(width)} ${Math.ceil(height)}\n%%HiResBoundingBox: 0 0 ${n(width)} ${n(height)}\n%%Title: ${safeTitle}\n%%Creator: BlueMolPlot ${BP.version || ''}\n%%LanguageLevel: 2\n%%EndComments\n${reenc}\n${body}\nshowpage\n%%EOF\n`;
         }
         // content bytes: the operators are ASCII; string literals hold single-byte codes (escaped octal above 127)
         const contentBytes = Uint8Array.from(body, c => c.charCodeAt(0) & 255);
@@ -423,7 +423,7 @@
         objs[catalog - 1] = `<< /Type /Catalog /Pages ${pages} 0 R >>`;
         objs[pages - 1] = `<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`;
         objs[page - 1] = `<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${n(width)} ${n(height)}] /Resources ${res} /Contents ${contentId} 0 R >>`;
-        const info = add(`<< /Producer (BluePlot ${BP.version || ''}) /Title ${strLit(safeTitle)} >>`);
+        const info = add(`<< /Producer (BlueMolPlot ${BP.version || ''}) /Title ${strLit(safeTitle)} >>`);
         const parts = [Uint8Array.from([37, 80, 68, 70, 45, 49, 46, 52, 10, 37, 226, 227, 207, 211, 10])];   // %PDF-1.4 and a binary comment
         let offset = parts[0].length;
         const xref = [];

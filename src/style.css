@@ -1,4 +1,4 @@
-/* BluePlot interface (the look of BlueMolecule: dark first, with a light theme) */
+/* BlueMolPlot interface (the look of BlueMolecule: dark first, with a light theme) */
 :root {
   --bg: #0a0f18; --panel: #0f1724; --panel-2: #141e2e; --panel-3: #1a2639; --line: #1f2c42; --line-2: #2a3a55;
   --text: #dce5f2; --muted: #8494ab; --faint: #5d6c83;
@@ -35,12 +35,14 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 #app { display: grid; grid-template-rows: 46px minmax(0, 1fr) 26px; height: 100vh; }
 
 /* ---------- toolbar and menus ---------- */
-#toolbar { display: flex; align-items: center; gap: 4px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; position: relative; z-index: 20; }
+#toolbar { display: flex; align-items: center; gap: 3px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; position: relative; z-index: 20; }
 .brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; font-size: 14px; white-space: nowrap; }
 .brand b { color: var(--accent-2); font-weight: 650; }
 .logo { width: 24px; height: 24px; }
 .logo.big { width: 64px; height: 64px; }
-.tb-group { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-left: 1px solid var(--line); height: 28px; }
+.tb-group { display: flex; align-items: center; gap: 2px; padding: 0 5px; border-left: 1px solid var(--line); height: 28px; }
+/* on a narrow window the quick plot buttons give way (they are all in the Plot menu too), not the buttons at the right */
+#quick-plot { min-width: 0; overflow: hidden; }
 .spacer { flex: 1; }
 .tb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text); white-space: nowrap; }
 .tb.icon { padding: 0 6px; }

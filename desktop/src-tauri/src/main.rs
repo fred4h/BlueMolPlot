@@ -1,4 +1,4 @@
-// BluePlot desktop app (Tauri 2): a native window around the same page as BluePlot.html, and the host side of
+// BlueMolPlot desktop app (Tauri 2): a native window around the same page as BlueMolPlot.html, and the host side of
 // BP.native (src/native-bridge.js, kind "tauri-app"). The page asks; this answers:
 //   bp_ready          documents named on the command line, by "Open with" or by a second launch (then "bp-open" events)
 //   bp_read           bytes of such a document, on demand
@@ -8,7 +8,7 @@
 //   bp_copy, bp_log   the clipboard and a log file
 //   bp_open_url       web links in the default browser, not in this window
 //   bp_info           version, system and memory
-//   bp_update_check, bp_update_install   the built-in updater (signed with BluePlot's own key)
+//   bp_update_check, bp_update_install   the built-in updater (signed with BlueMolPlot's own key)
 //   bp_self_test_done the report of `--self-test=report.json` (used by the cloud builds)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -183,7 +183,7 @@ fn bp_info(app: AppHandle) -> Value {
 
 #[tauri::command]
 async fn bp_read(docs: State<'_, Docs>, file_id: String, offset: u64, length: u64) -> Result<tauri::ipc::Response, String> {
-    let path = docs.path(&file_id).ok_or_else(|| "This file is not open in BluePlot.".to_string())?;
+    let path = docs.path(&file_id).ok_or_else(|| "This file is not open in BlueMolPlot.".to_string())?;
     let mut f = File::open(&path).map_err(|e| format!("Could not open {}: {}", path.display(), e))?;
     f.seek(SeekFrom::Start(offset)).map_err(|e| format!("Could not read {}: {}", path.display(), e))?;
     let n = length.min(READ_MAX);
@@ -293,7 +293,7 @@ fn bp_log(app: AppHandle, level: String, message: String) {
 #[tauri::command]
 fn bp_open_url(app: AppHandle, url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
-        return Err("Only web and e-mail links open outside BluePlot.".to_string());
+        return Err("Only web and e-mail links open outside BlueMolPlot.".to_string());
     }
     use tauri_plugin_opener::OpenerExt;
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
@@ -314,7 +314,7 @@ fn bp_self_test_done(app: AppHandle, test: State<'_, SelfTest>, report: Value, i
 
 // ---------------------------------------------------------------- updates
 
-/// BluePlot's public update key, given to release builds (BP_UPDATER_PUBKEY); other builds do not update.
+/// BlueMolPlot's public update key, given to release builds (BP_UPDATER_PUBKEY); other builds do not update.
 fn updater_key() -> Option<&'static str> {
     option_env!("BP_UPDATER_PUBKEY").filter(|k| !k.trim().is_empty())
 }
@@ -333,7 +333,7 @@ struct UpdateInfo {
 
 fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
     use tauri_plugin_updater::UpdaterExt;
-    let key = updater_key().ok_or_else(|| "This copy of BluePlot was built without the update key (a test or source build), so it does not look for updates. The AppImage and installers on the Releases page do.".to_string())?;
+    let key = updater_key().ok_or_else(|| "This copy of BlueMolPlot was built without the update key (a test or source build), so it does not look for updates. The AppImage and installers on the Releases page do.".to_string())?;
     let url = tauri::Url::parse(UPDATE_URL).map_err(|e| e.to_string())?;
     app.updater_builder()
         .pubkey(key)
@@ -389,7 +389,7 @@ fn main() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            // a second launch (Open with while BluePlot runs): its documents go to this window
+            // a second launch (Open with while BlueMolPlot runs): its documents go to this window
             let l = parse_args(&argv, Path::new(&cwd));
             deliver(app, l.files);
             if let Some(w) = app.get_webview_window("main") {
@@ -425,7 +425,7 @@ fn main() {
             let init = format!("window.BP_TAURI = Object.freeze({});\n{}", marker, SELF_TEST_JS);
             let nav = handle.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("BluePlot")
+                .title("BlueMolPlot")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 .disable_drag_drop_handler() // files dropped on the window reach the page, as in a browser
@@ -453,7 +453,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("BluePlot could not start");
+        .expect("BlueMolPlot could not start");
 
     app.run(|handle, event| {
         // macOS gives documents opened from the Finder or the Dock as events, not on the command line

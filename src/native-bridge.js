@@ -1,4 +1,4 @@
-/* BluePlot — native bridge (BP.native).
+/* BlueMolPlot — native bridge (BP.native).
  *
  * Talks to whatever hosts the page:
  *   'tauri-app' — the desktop app (desktop/src-tauri, Tauri 2; window.__TAURI__ and window.BP_TAURI). Requests are
@@ -103,7 +103,7 @@
     }, true);
     G.addEventListener('error', e => log('error', String((e && e.message) || e) + (e && e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
     G.addEventListener('unhandledrejection', e => log('error', 'unhandled: ' + String((e && e.reason && (e.reason.stack || e.reason.message)) || (e && e.reason))));
-    log('info', 'BluePlot ' + ((G.BP_TAURI && G.BP_TAURI.version) || '') + ' started on ' + ((G.BP_TAURI && G.BP_TAURI.os) || '?') + ' · ' + ((G.navigator && G.navigator.userAgent) || ''));
+    log('info', 'BlueMolPlot ' + ((G.BP_TAURI && G.BP_TAURI.version) || '') + ' started on ' + ((G.BP_TAURI && G.BP_TAURI.os) || '?') + ' · ' + ((G.navigator && G.navigator.userAgent) || ''));
     const open = G.open;
     G.open = function (url) {
       if (typeof url === 'string' && /^(https?:|mailto:)/i.test(url)) { invoke('bp_open_url', { url }).catch(err => console.error(err)); return null; }

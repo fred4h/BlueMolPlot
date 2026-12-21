@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=BluePlot
+Name=BlueMolPlot
 GenericName=Data Analysis and Graphs
 Comment=Worksheets, scientific graphs, curve fitting and statistics
 Exec=blueplot %F

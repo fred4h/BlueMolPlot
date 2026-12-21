@@ -1,4 +1,4 @@
-/* BluePlot tests: global fits (shared parameters) and surface fits z = f(x, y), against SciPy's curve_fit
+/* BlueMolPlot tests: global fits (shared parameters) and surface fits z = f(x, y), against SciPy's curve_fit
  * (reference values from tools/make_fit_reference.py). */
 'use strict';
 const { load, check, near, throws, done, fixture } = require('./harness');

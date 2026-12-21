@@ -10,7 +10,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.resolve(__dirname, '..');
-const DIST = path.join(ROOT, 'dist', 'BluePlot.html');
+const DIST = path.join(ROOT, 'dist', 'BlueMolPlot.html');
 const PAGE = process.env.PAGE || 'file://' + DIST;
 const FIX = path.join(ROOT, 'tests', 'fixtures');
 let passed = 0, failed = 0;
@@ -37,7 +37,7 @@ function mockTauri(files, opts) {
         window.__calls.push([cmd, args]);
         switch (cmd) {
           case 'bp_ready': return files.map(doc);
-          case 'bp_read': { const b = store[args.fileId]; if (!b) throw 'This file is not open in BluePlot.'; return b.slice(args.offset, Math.min(b.length, args.offset + args.length)).buffer; }
+          case 'bp_read': { const b = store[args.fileId]; if (!b) throw 'This file is not open in BlueMolPlot.'; return b.slice(args.offset, Math.min(b.length, args.offset + args.length)).buffer; }
           case 'bp_open_dialog': return opts.dialogCancel ? null : [doc(opts.dialogFile)];
           case 'bp_save': { if (opts.saveCancel) return { ok: false, cancelled: true }; const id = 'f' + (++next); store[id] = bytes(args.data); window.__saved = { name: args.name, size: store[id].length, fileId: id }; return { ok: true, cancelled: false, fileId: id, name: args.name, path: '/home/u/' + args.name }; }
           case 'bp_write': { if (!store[args.fileId]) return { ok: false, error: 'not open' }; store[args.fileId] = bytes(args.data); window.__written = { fileId: args.fileId, size: store[args.fileId].length }; return { ok: true }; }
@@ -57,7 +57,7 @@ function mockTauri(files, opts) {
 }
 
 (async () => {
-  if (!process.env.PAGE && !fs.existsSync(DIST)) { console.error('dist/BluePlot.html is missing: run python3 tools/build.py first'); process.exit(2); }
+  if (!process.env.PAGE && !fs.existsSync(DIST)) { console.error('dist/BlueMolPlot.html is missing: run python3 tools/build.py first'); process.exit(2); }
   const browser = await chromium.launch();
   const b64 = f => fs.readFileSync(path.join(FIX, f)).toString('base64');
   const files = [{ name: 'simple.csv', b64: b64('simple.csv') }, { name: 'energy.xvg', b64: b64('energy.xvg') }];
@@ -130,14 +130,14 @@ function mockTauri(files, opts) {
   await page.click('#menubar .dropdown > button.tb:has-text("Help")');
   const helpItems = await page.$$eval('#menubar .dropdown.open .menu button .lbl', b => b.map(x => x.textContent));
   check('Help offers Check for updates', helpItems.includes('Check for updates…'), helpItems);
-  await page.click('#menubar .dropdown.open .menu button:has-text("About BluePlot")');
-  await waitDlg(page, /About BluePlot/);
+  await page.click('#menubar .dropdown.open .menu button:has-text("About BlueMolPlot")');
+  await waitDlg(page, /About BlueMolPlot/);
   const aboutBtns = await dlgButtons(page);
   check('About offers Check for updates and says AppImage', aboutBtns.includes('Check for updates…') && /\(AppImage\)/.test(await dlgText(page)), aboutBtns);
   await clickDlg(page, 'Check for updates');
   await waitDlg(page, /0\.1\.1 is available/);
   const upd = await page.$eval('#dlg', e => ({ text: e.textContent.replace(/\s+/g, ' '), notesHtml: e.querySelector('.upd-notes').innerHTML, notesText: e.querySelector('.upd-notes').textContent }));
-  check('the update dialog: versions, date, the start-up box', /You have version 0\.1\.0; this one was released on 2026-12-01/.test(upd.text) && /Check for updates when BluePlot starts/.test(upd.text), upd.text);
+  check('the update dialog: versions, date, the start-up box', /You have version 0\.1\.0; this one was released on 2026-12-01/.test(upd.text) && /Check for updates when BlueMolPlot starts/.test(upd.text), upd.text);
   check('release notes are shown as text, never as markup', upd.notesHtml.includes('&lt;b&gt;things&lt;/b&gt;') && !upd.notesHtml.includes('<b>'), upd.notesHtml);
   check('release notes without their Markdown marks', /• one\n• two in x\.csv, see the guide$/.test(upd.notesText), upd.notesText);
   check('an AppImage installs by itself', (await dlgButtons(page)).includes('Install and restart'));
@@ -171,7 +171,7 @@ function mockTauri(files, opts) {
   await clickDlg(page, 'Install and restart');
   await page.waitForFunction(() => /was not installed/.test(document.getElementById('toast').textContent), null, { timeout: 5000 }).catch(() => {});
   const toastText = await page.$eval('#toast', e => e.textContent);
-  check('no question for a clean project; a bad signature is explained', await page.evaluate(() => window.__calls.some(c => c[0] === 'bp_update_install')) && /valid BluePlot signature/.test(toastText), toastText);
+  check('no question for a clean project; a bad signature is explained', await page.evaluate(() => window.__calls.some(c => c[0] === 'bp_update_install')) && /valid BlueMolPlot signature/.test(toastText), toastText);
   await page.context().close();
 
   log('a .deb installation is updated from the Releases page');
@@ -190,17 +190,17 @@ function mockTauri(files, opts) {
   await helpMenu(page, 'Check for updates');
   await waitDlg(page, /Updates/);
   const latest = await dlgText(page);
-  check('up to date', /BluePlot 0\.1\.0 is the latest version/.test(latest) && /Check for updates when BluePlot starts/.test(latest), latest);
+  check('up to date', /BlueMolPlot 0\.1\.0 is the latest version/.test(latest) && /Check for updates when BlueMolPlot starts/.test(latest), latest);
   await page.check('#dlg [data-upd="auto"]');
   await clickDlg(page, 'Close');
   check('Close keeps the box', await page.evaluate(() => localStorage.getItem('blueplot.updates.auto') === '1'));
   await page.context().close();
   page = await open(mockTauri([], { updates: false, update: { supported: false, available: false, current: '0.1.0',
-    error: 'This copy of BluePlot was built without the update key (a test or source build), so it does not look for updates. The AppImage and installers on the Releases page do.' } }));
+    error: 'This copy of BlueMolPlot was built without the update key (a test or source build), so it does not look for updates. The AppImage and installers on the Releases page do.' } }));
   await helpMenu(page, 'Check for updates');
   await waitDlg(page, /without the update key/);
   const tb = await dlgText(page);
-  check('a build without the key says so as a note, not as a failed check, and offers no start-up check', !/did not succeed/.test(tb) && !/when BluePlot starts/.test(tb) && !/updater said/.test(tb), tb);
+  check('a build without the key says so as a note, not as a failed check, and offers no start-up check', !/did not succeed/.test(tb) && !/when BlueMolPlot starts/.test(tb) && !/updater said/.test(tb), tb);
   await page.context().close();
   page = await open(mockTauri([], { updates: true, update: { supported: true, available: false, current: '0.1.0', error: 'error sending request for url (https://github.com/fred4h/BlueMolPlot/releases/latest/download/latest.json): dns error' } }));
   await helpMenu(page, 'Check for updates');
@@ -228,7 +228,7 @@ function mockTauri(files, opts) {
   await page.context().close();
   page = await open(mockTauri([], { updates: true, update: { supported: true, available: true, current: '0.1.0', version: '0.2.0' } }), `try { localStorage.setItem('blueplot.updates.auto', '0'); } catch (e) {}`);
   await sleep(9000);
-  check('unticked, BluePlot never checks by itself', !(await page.evaluate(() => window.__calls.some(c => c[0] === 'bp_update_check'))));
+  check('unticked, BlueMolPlot never checks by itself', !(await page.evaluate(() => window.__calls.some(c => c[0] === 'bp_update_check'))));
   await page.context().close();
 
   log('the web page has no updater');

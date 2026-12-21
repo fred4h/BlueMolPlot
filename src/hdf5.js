@@ -1,4 +1,4 @@
-// BluePlot — HDF5 reader. Reads the groups, datasets and attributes of HDF5 files written by HDF5 1.6 to 1.14
+// BlueMolPlot — HDF5 reader. Reads the groups, datasets and attributes of HDF5 files written by HDF5 1.6 to 1.14
 // (h5py, MATLAB 7.3, netCDF-4 and most instruments): old and new superblocks, object headers v1 and v2, groups with
 // symbol tables, compact or dense links (fractal heaps, v2 B-trees), contiguous, compact and chunked data (v1 B-trees,
 // single chunks, implicit, fixed arrays, v2 B-trees), deflate, shuffle, Fletcher-32 and LZF, numbers, strings

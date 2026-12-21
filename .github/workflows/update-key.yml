@@ -1,4 +1,4 @@
-# BluePlot update key check: that the update key in the repository secrets opens with its password and is the pair
+# BlueMolPlot update key check: that the update key in the repository secrets opens with its password and is the pair
 # of desktop/updater-key.pub, without building or publishing anything. It runs when desktop/updater-key.pub changes,
 # and from Actions › "Update key check" › Run workflow (for example after pasting the secrets again). The release
 # workflow (release.yml) makes the same check before it builds; keep the two steps the same.
@@ -30,7 +30,7 @@ jobs:
           [ -s desktop/updater-key.pub ] || { echo "::error::desktop/updater-key.pub is missing: the update key has not been set up yet."; exit 1; }
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing."; exit 1; }
           probe="$RUNNER_TEMP/update-key-check.txt"
-          printf 'BluePlot release check\n' > "$probe"
+          printf 'BlueMolPlot release check\n' > "$probe"
           if ! npx --yes @tauri-apps/cli@2 signer sign "$probe" > "$RUNNER_TEMP/sign.log" 2>&1; then
             grep -iE "error|fail|incorrect|wrong" "$RUNNER_TEMP/sign.log" | tail -n 3
             if [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then

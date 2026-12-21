@@ -1,6 +1,6 @@
-# BluePlot developer guide
+# BlueMolPlot developer guide
 
-BluePlot is one web page in plain JavaScript (no framework, no build step beyond inlining) and a small Tauri 2 host
+BlueMolPlot is one web page in plain JavaScript (no framework, no build step beyond inlining) and a small Tauri 2 host
 in Rust. Every module is an IIFE that adds itself to the global `BP` object, so the same files run in the page, in the
 single-file build and in Node.js for the tests.
 
@@ -40,8 +40,8 @@ single-file build and in Node.js for the tests.
 | `image-ui.js` | `analysis` (added), `imageUI` | Dialogs of the image operations, profiles, particles and colour channels, and the digitizer |
 | `examples.js` | `examples` | The example projects |
 | `workspace.js` | `Workspace` | The windowed workspace (MDI): frames, moving, resizing, states, stacking, cascade and tile |
-| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`: the text layout of 0.7 to 0.9.8 and the XML layout of 1.x) to BluePlot projects |
-| `origin.js` | `origin` | Origin projects (`.opj`, and the datasets, workbooks and graphs of `.opju`) to BluePlot projects; see below |
+| `qtiplot.js` | `qtiplot` | QtiPlot projects (`.qti`: the text layout of 0.7 to 0.9.8 and the XML layout of 1.x) to BlueMolPlot projects |
+| `origin.js` | `origin` | Origin projects (`.opj`, and the datasets, workbooks and graphs of `.opju`) to BlueMolPlot projects; see below |
 | `app.js` | `app` | Project, windows, explorer, menus, shortcuts, undo, files, results log |
 
 Graph coordinates are in points (1/72 inch); a page is `width × height` millimetres. A plot refers to its columns by
@@ -55,7 +55,7 @@ structured blocks (tables, key–value rows, text), not markup.
 
 Origin does not publish its file formats. `origin.js` is an independent reader written from the descriptions of the
 `.opj` layout that the [liborigin](https://sourceforge.net/projects/liborigin/) project has gathered (record framing,
-offsets and codes; no code is shared, so BluePlot stays MIT-licensed) and, for `.opju`, from looking at sample files:
+offsets and codes; no code is shared, so BlueMolPlot stays MIT-licensed) and, for `.opju`, from looking at sample files:
 
 - `.opj`: records of a 4-byte size, "\n", the bytes and "\n". The datasets come first (columns are named
   `Book_Column` or `Book_Column@sheet`; matrices and functions have no "_"), then the windows with their layers,
@@ -68,7 +68,7 @@ offsets and codes; no code is shared, so BluePlot stays MIT-licensed) and, for `
   predictors, 4-bit codes, XOR residuals), text cells are indexes into an LZ4-compressed string table. Each dataset is
   checked (row counts, lengths) and skipped with a warning if it does not decode exactly. The windows follow: their
   records keep the `.opj` fields at the `.opj` offsets (window headers, layers, annotations of 159 bytes, curves and
-  columns of 519 bytes, the three axis lists of each graph layer), between entries BluePlot skips (property lists,
+  columns of 519 bytes, the three axis lists of each graph layer), between entries BlueMolPlot skips (property lists,
   previews); `readOpjuWindows` recognises them by what they hold and drops a graph in which nothing was found.
   Notes follow the windows (a header record of the results log's length with the place at 0, the name and the text as
   varint-sized entries ending in "\n"), then the project tree: per folder a 32-byte header record (byte 2 is 1 for the
@@ -90,7 +90,7 @@ tests need no third-party projects; those files are also the fixtures of `tests/
 for t in tests/test_*.js; do node "$t"; done   # formula, data, io, imports (xls, mat, nc, h5, sqlite), stats (and more), fit, signal, md, graph, qtiplot, origin
 node tests/browser_test.js                     # the interface in Chromium (Playwright); OUT=dir for screenshots
 node tests/browser_more.js                     # every menu action, dialog, plot type and export once; VERBOSE=1 to trace
-PAGE=file://$PWD/dist/BluePlot.html node tests/browser_test.js   # the same on the single-file build
+PAGE=file://$PWD/dist/BlueMolPlot.html node tests/browser_test.js   # the same on the single-file build
 node tests/browser_tauri_bridge_test.js        # the desktop side of the page with a stand-in for Tauri: documents,
                                                # dialogs, saving, the updater (every case) and the self-test script
 node tests/browser_windows.js                  # the windowed workspace: move, resize, states, Window menu, places saved
@@ -134,7 +134,7 @@ differs.
    pair of `desktop/updater-key.pub`. It then builds the app for Linux, Windows and macOS (the repository variable
    `RELEASE_SYSTEMS`, for example `linux`, builds fewer), signs the update packages and attaches the AppImage, the
    `.deb`, the Windows installer, the macOS `.dmg`, the update files (`latest.json`, which the updater reads, the
-   `.sig` signatures and the macOS `.app.tar.gz`) and `BluePlot.html`. Each build adds its system to `latest.json`; a
+   `.sig` signatures and the macOS `.app.tar.gz`) and `BlueMolPlot.html`. Each build adds its system to `latest.json`; a
    last job puts the systems together again, as two builds that finish at the same moment can overwrite each other's
    entries, and says which system is missing if a build failed.
 4. If a release build fails, fix the workflow on `main` and build the release again without a new tag:
@@ -145,7 +145,7 @@ differs.
 The repository must be **public**: installed copies read `latest.json` from
 `https://github.com/fred4h/BlueMolPlot/releases/latest/download/latest.json` without signing in.
 
-**The update key** is BluePlot's own, made once by the maintainer on their own computer:
+**The update key** is BlueMolPlot's own, made once by the maintainer on their own computer:
 
 ```bash
 npx @tauri-apps/cli@2 signer generate -w ~/.tauri/blueplot.key
@@ -173,5 +173,5 @@ package, `tools/install-linux.sh`) work normally but do not offer updates.
 |---|---|---|
 | `tests.yml` | every push and pull request | unit tests, the single-file build, the browser tests (screenshots as an artifact), the desktop-bridge test |
 | `desktop.yml` | pushes that touch the app; "Run workflow" | builds the desktop app (Linux: AppImage and `.deb`; Windows or macOS on request), runs its self-test, keeps the packages as artifacts (they have no update key) |
-| `release.yml` | a published release; "Run workflow" | checks the update key, then signed builds for Linux, Windows and macOS, `latest.json` and `BluePlot.html` attached to the release |
+| `release.yml` | a published release; "Run workflow" | checks the update key, then signed builds for Linux, Windows and macOS, `latest.json` and `BlueMolPlot.html` attached to the release |
 | `update-key.yml` | changes to `desktop/updater-key.pub`; "Run workflow" | checks that the update key in the secrets opens with its password and is the pair of `desktop/updater-key.pub`, without building or publishing |

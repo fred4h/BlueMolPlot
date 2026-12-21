@@ -1,4 +1,4 @@
-/* BluePlot — Origin projects (BP.origin): opens OriginLab Origin project files as BluePlot projects.
+/* BlueMolPlot — Origin projects (BP.origin): opens OriginLab Origin project files as BlueMolPlot projects.
  *
  * .opj  (Origin 4 to Origin 2022b): workbooks with all their sheets and columns (long names, units, comments, roles,
  *       formulas), matrices, notes, the results log, graphs (layers, curves, axes, titles, legends, text and lines),
@@ -79,7 +79,7 @@
   }
 
   // ---------------------------------------------------------------- the file
-  /** Read an Origin project (bytes) into a BluePlot project. name: the file's name. */
+  /** Read an Origin project (bytes) into a BlueMolPlot project. name: the file's name. */
   function parse(bytes, name) {
     const u8 = asBytes(bytes);
     const head = headLine(u8);
@@ -107,7 +107,7 @@
     r.line();
     const gh = view(r.block());
     ctx.version = versionOf(gh);
-    if (r.size() !== 0) throw new Error('This Origin project has a layout BluePlot does not know.');
+    if (r.size() !== 0) throw new Error('This Origin project has a layout BlueMolPlot does not know.');
     // datasets: worksheet columns, matrix sheets and functions
     try {
       for (;;) {
@@ -314,7 +314,7 @@
     if (b3 === 1) return '#' + hex2(b0) + hex2(b1) + hex2(b2);
     if (b3 === 0 && b0 < 0x64) return PALETTE[b0] || null;
     if (b3 === 0xFF) return b0 === 0xFC || b0 === 0xF7 ? null : PALETTE[b0] || null;
-    if (b3 === 0x20) return null;   // "increment": BluePlot's palette does the same
+    if (b3 === 0x20) return null;   // "increment": BlueMolPlot's palette does the same
     return null;
   }
   const LINE = ['solid', 'dash', 'dot', 'dashdot', 'dashdot', 'shortdash', 'dot', 'dashdot'];
@@ -335,7 +335,7 @@
     return v >= 128 && v < 160 ? CP1252[v - 128] : v > 0 && v <= 0x10FFFF ? String.fromCodePoint(v) : '';
   }
   /** Origin's text escapes (\b(…) bold, \i(…) italic, \+(…) superscript, \-(…) subscript, \g(…) Greek, \f:font(…),
-   *  \c…(…) colour, \p…(…) size, %(…) substitutions) to BluePlot's markup. subst(inner) answers a %(…) or null. */
+   *  \c…(…) colour, \p…(…) size, %(…) substitutions) to BlueMolPlot's markup. subst(inner) answers a %(…) or null. */
   function originText(src, subst) {
     const s = String(src || '');
     let i = 0;
@@ -380,7 +380,7 @@
     return group(false).replace(/[ \t]+$/gm, '').trim();
   }
 
-  // ---------------------------------------------------------------- building the BluePlot project
+  // ---------------------------------------------------------------- building the BlueMolPlot project
   const uniqueName = (p, n, prefix) => { n = String(n || '').trim() || D.nextName(p, prefix); return p.windows.some(w => w.name === n) ? D.nextName(p, n.replace(/\d+$/, '') || prefix) : n; };
   const MAX_OPEN = 16;
 
@@ -407,7 +407,7 @@
     if (ctx.log.trim()) p.log = [{ id: U.uid('r'), title: 'Origin results log', time: new Date().toISOString(), blocks: [{ t: 'text', text: ctx.log.replace(/\r\n?/g, '\n').trim() }] }];
     for (const [what, n] of Object.entries(ctx.skipped)) ctx.warnings.push('Not imported: ' + n + ' ' + what + '.');
     if (ctx.opjuNote) ctx.warnings.unshift(ctx.opjuNote);
-    if (out.formulasLeft) ctx.warnings.push(out.formulasLeft + ' Origin column formula' + (out.formulasLeft > 1 ? 's use' : ' uses') + ' what BluePlot formulas do not have (or gave other values here); ' + (out.formulasLeft > 1 ? 'they are' : 'it is') + ' in the column comments.');
+    if (out.formulasLeft) ctx.warnings.push(out.formulasLeft + ' Origin column formula' + (out.formulasLeft > 1 ? 's use' : ' uses') + ' what BlueMolPlot formulas do not have (or gave other values here); ' + (out.formulasLeft > 1 ? 'they are' : 'it is') + ' in the column comments.');
     if (out.closed) ctx.warnings.push(out.closed + ' window' + (out.closed > 1 ? 's start' : ' starts') + ' closed (they are in the project explorer): ' + (out.folderClosed ? 'Origin shows the windows of the active folder only' : 'opening every window of a large project at once would be slow') + '.');
     fitPlaces(p);
     const open = p.windows.filter(w => w.geom && w.geom.open);
@@ -445,7 +445,7 @@
       g.x = Math.round(g.x * k); g.y = Math.round(g.y * k); g.w = Math.max(240, Math.round(g.w * ks)); g.h = Math.max(160, Math.round(g.h * ks));
     }
   }
-  /** Where a window goes in BluePlot's workspace: Origin's place, its state, closed when hidden. */
+  /** Where a window goes in BlueMolPlot's workspace: Origin's place, its state, closed when hidden. */
   function place(out, w, r, state, hidden, folder) {
     const g = { open: !hidden, state: state || 'normal' };
     if (r && r.r - r.l >= 80 && r.b - r.t >= 60 && r.l > -2000 && r.t > -2000) Object.assign(g, { x: Math.max(0, r.l), y: Math.max(0, r.t), w: Math.max(240, r.r - r.l), h: Math.max(160, r.b - r.t) });
@@ -476,7 +476,7 @@
     const parts = t.split(/\r\n|\r|\n/);
     return { longName: (parts[0] || '').trim(), units: (parts[1] || '').trim(), comments: parts.slice(2).join('\n').trim() };
   }
-  /** An Origin column formula (LabTalk) as a BluePlot formula, or null when it uses what BluePlot's formulas do not have
+  /** An Origin column formula (LabTalk) as a BlueMolPlot formula, or null when it uses what BlueMolPlot's formulas do not have
    *  (scripts, substitutions, other workbooks). The caller keeps it only if it gives Origin's own values again. */
   const LABTALK = { nint: 'round', int: 'trunc', total: 'sum', stddev: 'sd', degrees: 'deg', radians: 'rad', sqr: null, rnd: null, ran: null, grnd: null };
   function originFormula(src, names) {
@@ -489,7 +489,7 @@
     f = f.replace(/\b([A-Za-z_]\w*)(?=\s*\()/g, (m, fn) => { const k = fn.toLowerCase(); if (k in LABTALK) { if (!LABTALK[k]) bad = true; return LABTALK[k] || fn; } return /^col$/i.test(fn) ? 'col' : BP.formula && BP.formula.FUNCTIONS.includes(k) ? k : fn; });
     return bad ? null : f;
   }
-  /** Columns with Origin formulas get them as kept BluePlot formulas when these give the same values as Origin. */
+  /** Columns with Origin formulas get them as kept BlueMolPlot formulas when these give the same values as Origin. */
   function keepFormulas(out, sheet, list) {
     if (!list.length || !BP.formula) return;
     const names = sheet.columns.map(c => c.name);
@@ -571,7 +571,7 @@
       const L = w.layers[k] || w.layers[0];
       let nx = L ? L.h.i16(0x2B) : 0, ny = L ? L.h.i16(0x52) : 0;
       const vals = ds.values;
-      if (!vals) { skip(ctx, 'matrices of a number type BluePlot does not read'); return; }
+      if (!vals) { skip(ctx, 'matrices of a number type BlueMolPlot does not read'); return; }
       if (!(nx > 0 && ny > 0) || nx * ny > vals.length) { nx = Math.round(Math.sqrt(vals.length)) || 1; ny = Math.max(1, Math.floor(vals.length / nx)); }
       const co = {};
       if (L) for (const a of L.annotations) if (/^[XY][12]$/.test(a.name)) { const v = parseFloat(a.d1.str(0)); if (isFinite(v)) co[a.name] = v; }
@@ -612,7 +612,7 @@
       else { g.page.width = 150; g.page.height = Math.round(Math.max(60, Math.min(260, 150 * H / W))); out.textScale = 0.6; }
     } else out.textScale = 0.6;
     g.layers = [];
-    // every Origin layer, with the BluePlot layer its curves went to (a layer drawn on top of the first one, with the
+    // every Origin layer, with the BlueMolPlot layer its curves went to (a layer drawn on top of the first one, with the
     // same place and x range, becomes the first layer's right y axis)
     const built = w.layers.map(L => buildLayer(out, L));
     for (const b of built) {
@@ -665,7 +665,7 @@
       const lo = h.f64(o), hi = h.f64(o + 8), step = h.f64(o + 16);
       A.scale = SCALE[h.u8(scale)] || 'linear';
       if (isFinite(lo) && isFinite(hi) && hi !== lo && !(A.scale !== 'linear' && A.scale !== 'reciprocal' && Math.min(lo, hi) <= 0)) { A.auto = false; A.min = Math.min(lo, hi); A.max = Math.max(lo, hi); if (hi < lo) A.reverse = true; }
-      // Origin's tick step, unless it makes more ticks than a layer drawn at BluePlot's sizes can label
+      // Origin's tick step, unless it makes more ticks than a layer drawn at BlueMolPlot's sizes can label
       if (isFinite(step) && step > 0 && A.scale === 'linear' && (A.auto || (A.max - A.min) / step <= 8)) A.step = step;
       const mn = h.u8(minor);
       if (mn > 0 && mn < 20) A.minor = Math.min(9, mn);
@@ -696,7 +696,7 @@
   }
 
   const SKIP_TEXT = /^(PL|PR|PB|PT|SL|SR|SB|ST|OL|OR|OB|OT|3D|ZF|ZB|X1|X2|Y1|Y2|__.*|_\d+|ZCOLORS|SPECTRUM1|&0|DelData|vline|hline|VLine|HLine|sLine|sline|Template.*)$/;
-  /** Titles, the legend, text labels and lines of an Origin layer, on the BluePlot layer its curves went to. */
+  /** Titles, the legend, text labels and lines of an Origin layer, on the BlueMolPlot layer its curves went to. */
   function texts(out, w, b, curveAt) {
     const { ctx } = out, Ly = b.target, ax = Ly.axes;
     const firstPlot = b.curves.find(pl => pl && pl.data && pl.data.y);
@@ -709,7 +709,7 @@
       return null;
     };
     const W = w.width > 0 ? w.width : 1, H = w.height > 0 ? w.height : 1;
-    /** a text's size (byte 4 of its second record, in points on Origin's page) at BluePlot's scale, or null */
+    /** a text's size (byte 4 of its second record, in points on Origin's page) at BlueMolPlot's scale, or null */
     const sizeOf = a => { const v = a.d1 && a.d1.n > 5 ? a.d1.u8(4) : 0; return v >= 4 && v <= 200 ? Math.round(v * (out.textScale || 0.6) * 2) / 2 : null; };
     const list = [];
     const walk = l => { for (const a of l) { if (a.group) walk(a.group); else list.push(a); } };
@@ -804,14 +804,14 @@
       return null;
     }
     const t = TYPES[type];
-    if (!t) { skip(ctx, 'curves of a kind BluePlot does not draw (Origin plot type ' + type + ')'); return null; }
+    if (!t) { skip(ctx, 'curves of a kind BlueMolPlot does not draw (Origin plot type ' + type + ')'); return null; }
     out.refByPlot = out.refByPlot || new Map();
     const ds = h.u16(0x04) > 0 ? ctx.datasets[h.u16(0x04) - 1] : null;
     let pl;
     if (ds && ds.kind === 'function') {
       ds.used = true;
       const expr = String(ds.formula || '');
-      try { BP.formula.makeFunction(expr, ['x']); } catch (e) { skip(ctx, 'function curves with formulas BluePlot cannot read'); return null; }
+      try { BP.formula.makeFunction(expr, ['x']); } catch (e) { skip(ctx, 'function curves with formulas BlueMolPlot cannot read'); return null; }
       // no range of its own: the graph's x range (filled in when the layer's axes are known)
       const auto = !(isFinite(ds.from) && isFinite(ds.to) && ds.to !== ds.from);
       pl = G.newPlot('function', { fn: expr, range: auto ? null : [Math.min(ds.from, ds.to), Math.max(ds.from, ds.to)], n: Math.max(10, Math.min(5000, ds.points || 200)) });
@@ -942,7 +942,7 @@
       const end = b1.at + b1.n + 1;
       if (end + 5 <= u8.length && dv.getUint32(end, true) === 0 && u8[end + 4] === 10) { gh = b1; pos = end + 5; break; }
     }
-    if (!gh) throw new Error('This .opju project has a layout BluePlot does not know.');
+    if (!gh) throw new Error('This .opju project has a layout BlueMolPlot does not know.');
     ctx.version = versionOf(view(u8.subarray(gh.at, gh.at + gh.n)));
     const varint = () => { let v = 0, sh = 0, c; do { if (pos >= u8.length) throw new Error('the file ends unexpectedly'); c = u8[pos++]; v += (c & 0x7F) * Math.pow(2, sh); sh += 7; } while (c & 0x80 && sh < 50); return v; };
     const header = (at, named) => {
@@ -1007,12 +1007,12 @@
     let treeAt = -1;
     try { const t = readOpjuTree(u8, pos); if (t) { treeAt = t.at; ctx.tree = opjuTreeFiles(ctx, t.root); } } catch (e) { ctx.tree = null; }
     try { readOpjuNotes(ctx, u8, pos, treeAt > 0 ? treeAt : u8.length); } catch (e) { /* notes that cannot be read are left out */ }
-    ctx.opjuNote = graphs ? 'From .opju files BluePlot reads the workbooks, matrices, graphs (curves, axis ranges and titles, legends, text sizes), notes and folders; some styles of .opju graphs are not read yet: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.'
-      : 'From .opju files BluePlot reads the workbooks and matrices with their data. The graphs of this .opju file could not be read: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.';
+    ctx.opjuNote = graphs ? 'From .opju files BlueMolPlot reads the workbooks, matrices, graphs (curves, axis ranges and titles, legends, text sizes), notes and folders; some styles of .opju graphs are not read yet: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.'
+      : 'From .opju files BlueMolPlot reads the workbooks and matrices with their data. The graphs of this .opju file could not be read: for those, save the project as .opj in Origin 2018 to 2022b (or the free Origin Viewer) and open that file.';
   }
   /* The windows of an .opju file. Their records are those of .opj (the same fields at the same places, with more fields
    * after them), each written as 0x80, a varint size and the record compressed by runs (unruns), between entries
-   * BluePlot skips (properties, previews, styles). They are recognised by what they hold:
+   * BlueMolPlot skips (properties, previews, styles). They are recognised by what they hold:
    *   a window header starts with two zero bytes and the window's name, and 01 00 0a follows it;
    *   a layer header comes after a window header (or another layer) and is followed by the layer's name (a varint
    *     size, the name, "\n");

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build BluePlot from this source tree and install it for the current user (no root needed):
+# Build BlueMolPlot from this source tree and install it for the current user (no root needed):
 #     tools/install-linux.sh            build and install into ~/.local
 #     tools/install-linux.sh --uninstall
 # Needs Rust (cargo), Python 3 and the WebKitGTK 4.1 development files:
@@ -26,7 +26,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   for s in 16 24 32 48 64 128 256 512; do rm -f "$icons/${s}x${s}/apps/blueplot.png"; done
   rm -f "$icons/scalable/apps/blueplot.svg"
   refresh
-  echo "BluePlot removed from $prefix"
+  echo "BlueMolPlot removed from $prefix"
   exit 0
 fi
 
@@ -47,5 +47,5 @@ for s in 16 24 32 48 64 128 256 512; do install -Dm644 "native/icons/icon_$s.png
 install -Dm644 tools/icon.svg "$icons/scalable/apps/blueplot.svg"
 refresh
 echo
-echo "BluePlot installed: $bin (and in your applications menu)."
+echo "BlueMolPlot installed: $bin (and in your applications menu)."
 case ":$PATH:" in *":$prefix/bin:"*) ;; *) echo "Note: $prefix/bin is not in your PATH; start it from the menu or with $bin";; esac

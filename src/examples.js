@@ -1,4 +1,4 @@
-/* BluePlot — example projects (BP.examples): small, realistic data sets with graphs, to try the features. */
+/* BlueMolPlot — example projects (BP.examples): small, realistic data sets with graphs, to try the features. */
 (function (BP) {
   'use strict';
   const D = BP.data, G = BP.graph, M = BP.make;

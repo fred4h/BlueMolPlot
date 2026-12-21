@@ -1,6 +1,6 @@
 /* Pictures in Chromium: images opened as matrices (PNG kept at 16 bits, JPEG decoded by the browser, its colours kept),
  * image operations with undo, line profiles, particle counting, colour channels, 3D bars, and the digitizer reading a
- * curve off a picture of a graph.   node tests/browser_images.js   (PAGE=file:///…/dist/BluePlot.html for the build) */
+ * curve off a picture of a graph.   node tests/browser_images.js   (PAGE=file:///…/dist/BlueMolPlot.html for the build) */
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 const PAGE = process.env.PAGE || 'file://' + path.join(__dirname, '..', 'src', 'index.html');

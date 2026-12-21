@@ -1,7 +1,7 @@
 /* The windowed workspace (as in Origin and QtiPlot), in headless Chromium: windows move by their title bar, resize
  * from edges and corners, minimize, maximize, hide and open again from the project explorer, Cascade and Tile, the
  * Window menu, Ctrl+Tab, places kept in the saved project and through undo, and a graph beside its worksheet that
- * follows each edit.  node tests/browser_windows.js   (PAGE=file:///…/dist/BluePlot.html for the built file) */
+ * follows each edit.  node tests/browser_windows.js   (PAGE=file:///…/dist/BlueMolPlot.html for the built file) */
 const { chromium } = require('playwright');
 const path = require('path');
 

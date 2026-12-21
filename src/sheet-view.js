@@ -1,4 +1,4 @@
-/* BluePlot — the worksheet view (BP.SheetView): a grid with header rows (column name and role, long name, units,
+/* BlueMolPlot — the worksheet view (BP.SheetView): a grid with header rows (column name and role, long name, units,
  * comments, formula, a small preview of the values), only the visible rows and columns in the page, selection of
  * cells, rows and columns, editing in place, keyboard navigation, copy and paste, and sheet tabs. */
 (function (BP) {

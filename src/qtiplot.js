@@ -1,6 +1,6 @@
-/* BluePlot — QtiPlot projects (BP.qtiplot): reads QtiPlot project files (.qti, also gzip-compressed .qti.gz) into a
- * BluePlot project: tables (values, column names and roles, comments, types; their formulas are kept as notes in the
- * column comments), matrices, notes, folders, the results log, window places, and 2D graphs rebuilt as BluePlot
+/* BlueMolPlot — QtiPlot projects (BP.qtiplot): reads QtiPlot project files (.qti, also gzip-compressed .qti.gz) into a
+ * BlueMolPlot project: tables (values, column names and roles, comments, types; their formulas are kept as notes in the
+ * column comments), matrices, notes, folders, the results log, window places, and 2D graphs rebuilt as BlueMolPlot
  * graphs (curves from the tables, with their type, colours, lines and symbols; error bars; function curves; colour
  * maps and contours of matrices; axis titles, ranges and log scales; grids; legends, texts and arrows).
  *
@@ -26,7 +26,7 @@
   // ---------------------------------------------------------------- small helpers
   const ROLE = { X: 'X', Y: 'Y', Z: 'Z', xEr: 'xErr', yEr: 'yErr', L: 'label' };
   const ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ' };
-  /** QtiPlot's rich text (HTML-like tags) to BluePlot's: <sub>…</sub> → _{…}, <sup>…</sup> → ^{…}. */
+  /** QtiPlot's rich text (HTML-like tags) to BlueMolPlot's: <sub>…</sub> → _{…}, <sup>…</sup> → ^{…}. */
   function richText(s) {
     if (!s) return '';
     return String(s).replace(/<br\s*\/?>/gi, ' ').replace(/<sub>([\s\S]*?)<\/sub>/gi, '_{$1}').replace(/<sup>([\s\S]*?)<\/sup>/gi, '^{$1}')
@@ -51,7 +51,7 @@
     const v = Number(s);
     return isFinite(v) ? v : (/^[-+]?inf/i.test(s) ? (s[0] === '-' ? -Infinity : Infinity) : NaN);
   }
-  /** A date written in a Qt date format (dd.MM.yyyy, yyyy-MM-dd hh:mm:ss, M/d/yy…): milliseconds, as BluePlot's dates. */
+  /** A date written in a Qt date format (dd.MM.yyyy, yyyy-MM-dd hh:mm:ss, M/d/yy…): milliseconds, as BlueMolPlot's dates. */
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   function qtDate(text, fmt) {
     if (!fmt) return D.parseDate(text);
@@ -103,7 +103,7 @@
   }
 
   // ---------------------------------------------------------------- the file
-  /** Read a .qti text into a BluePlot project. name: the file's name (for the project's name). */
+  /** Read a .qti text into a BlueMolPlot project. name: the file's name (for the project's name). */
   function parse(text, name) {
     if (isQtiXml(text)) return parseXml(String(text), name);
     const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
@@ -135,7 +135,7 @@
         folders.push(fo.id);
       } else if (s === '</folder>') { if (folders.length > 1) folders.pop(); }
       else if (s === '<table>' || s.startsWith('<table>\t')) table(ctx, block('</table>'), folders[folders.length - 1]);
-      else if (s.startsWith('<TableStatistics>')) { block('</TableStatistics>'); skip(ctx, 'table statistics windows (BluePlot computes statistics into results and new tables)'); }
+      else if (s.startsWith('<TableStatistics>')) { block('</TableStatistics>'); skip(ctx, 'table statistics windows (BlueMolPlot computes statistics into results and new tables)'); }
       else if (s === '<matrix>') matrix(ctx, block('</matrix>'), folders[folders.length - 1]);
       else if (s === '<note>') note(ctx, block('</note>'), folders[folders.length - 1]);
       else if (s === '<multiLayer>') ctx.graphs.push({ lines: block('</multiLayer>'), folder: folders[folders.length - 1] });
@@ -250,7 +250,7 @@
   }
   /** The name QtiPlot gives a curve: the column's label, or table_label for numbered columns. */
   const curveName = y => y.col.longName || (y.table.sheet.name + '_' + (y.table.labels[y.table.sheet.columns.indexOf(y.col)] || y.col.name));
-  /** "Table1_2" → the BluePlot column (QtiPlot names a column by its table and its label). Table names and labels may
+  /** "Table1_2" → the BlueMolPlot column (QtiPlot names a column by its table and its label). Table names and labels may
    *  both hold underscores: every split is tried, the last one first. */
   function columnRef(ctx, name) {
     const s = String(name || '');
@@ -474,11 +474,11 @@
     if (c.length < 5) return;
     const type = +c[3], n = c.length;
     const t = TYPE[type];
-    if (!t) { skip(ctx, 'curves of a kind BluePlot does not draw (QtiPlot type ' + type + ')'); return; }
+    if (!t) { skip(ctx, 'curves of a kind BlueMolPlot does not draw (QtiPlot type ' + type + ')'); return; }
     const y = columnRef(ctx, c[2]);
     if (!y) { skip(ctx, 'curves whose data are not in the project'); return; }
     if (t === 'box') {
-      // QtiPlot draws one box per curve; BluePlot draws the boxes of several columns as one plot
+      // QtiPlot draws one box per curve; BlueMolPlot draws the boxes of several columns as one plot
       const prev = Ly.plots.find(q => q.type === 'box' && q.data.cols);
       if (prev) prev.data.cols.push(y.ref);
       else { const bp = G.newPlot('box', { cols: [y.ref] }); bp.name = curveName(y); Ly.plots.push(bp); }
@@ -562,7 +562,7 @@
   }
   function addFunction(ctx, Ly, expr, range, points, title) {
     try { BP.formula.makeFunction(expr, ['x']); }
-    catch (e) { skip(ctx, 'function curves with formulas BluePlot cannot read'); return; }
+    catch (e) { skip(ctx, 'function curves with formulas BlueMolPlot cannot read'); return; }
     const pl = G.newPlot('function', { fn: expr, range: [isFinite(range[0]) ? range[0] : 0, isFinite(range[1]) ? range[1] : 1], n: Math.max(10, Math.min(5000, points || 200)) });
     pl.name = title || 'y = ' + expr;
     Ly.plots.push(pl);
@@ -690,7 +690,7 @@
           else if (tab && kidsOf(tab, 'col').length) xmlTable(ctx, el, folder);
           else if (kid(el, 'matrix') || (tab && tab.a.data !== undefined)) xmlMatrix(ctx, el, folder);
           else if (kid(el, 'text') || kid(el, 'content') || (el.text || '').trim()) xmlNote(ctx, el, folder);
-          else other['windows of a kind BluePlot does not read yet (QtiPlot window type ' + el.a.type + ')'] = (other['windows of a kind BluePlot does not read yet (QtiPlot window type ' + el.a.type + ')'] || 0) + 1;
+          else other['windows of a kind BlueMolPlot does not read yet (QtiPlot window type ' + el.a.type + ')'] = (other['windows of a kind BlueMolPlot does not read yet (QtiPlot window type ' + el.a.type + ')'] || 0) + 1;
         } catch (e) { ctx.warnings.push('The window ' + (el.a.name || '') + ' could not be read (' + e.message + ').'); }
       }
     };
@@ -783,7 +783,7 @@
       D.addColumn(sheet, { longName: c.a.name || key, comments: c.a.comment || '', role: XROLE[c.a.plot] || 'Y', type, data });
     }
     const book = D.newBook(p, { name: uniqueName(p, a.name, 'Book'), title: a.label || '', sheets: [sheet], folder });
-    book.comments = 'Column statistics of the QtiPlot table ' + tab.a.base + ', computed again by BluePlot when the project was opened.';
+    book.comments = 'Column statistics of the QtiPlot table ' + tab.a.base + ', computed again by BlueMolPlot when the project was opened.';
     const geo = xmlGeo(a);
     place(book, geo);
     if (geo.active) ctx.active = book.id;
@@ -804,7 +804,7 @@
     place(m, geo);
     if (geo.active) ctx.active = m.id;
     ctx.matrices.set(mname, m);
-    ctx.warnings.push('Matrix ' + mname + ' was read from a layout BluePlot has not seen in a sample file yet: check its values.');
+    ctx.warnings.push('Matrix ' + mname + ' was read from a layout BlueMolPlot has not seen in a sample file yet: check its values.');
     return m;
   }
   function xmlNote(ctx, el, folder) {
@@ -850,7 +850,7 @@
       else if (c.name === 'spectrogram') xmlSpectrogram(ctx, Ly, c);
       else if (!/^(title|axis|grid|item|canvas|page|speed|frame|filter|background|layer)$/.test(c.name)) unknown[c.name] = (unknown[c.name] || 0) + 1;
     }
-    for (const [k, n] of Object.entries(unknown)) skip(ctx, 'parts of graphs BluePlot does not read yet (<' + k + '>)', n);
+    for (const [k, n] of Object.entries(unknown)) skip(ctx, 'parts of graphs BlueMolPlot does not read yet (<' + k + '>)', n);
     const title = kid(t, 'title');
     if (title && title.a.on !== '0') Ly.title = richText(title.a.text || '');
     // axes: 0 left, 1 right, 2 bottom, 3 top
@@ -880,7 +880,7 @@
       }
     }
     if (seen[0] === false && seen[1] === true) ax.y.show = false;
-    // the grid: a line for each kind that is drawn (QtiPlot draws none unless asked, whatever BluePlot's theme does)
+    // the grid: a line for each kind that is drawn (QtiPlot draws none unless asked, whatever BlueMolPlot's theme does)
     const grid = kid(t, 'grid');
     ax.x.grid = false; ax.y.grid = false;
     if (grid) { if (kid(grid, 'majx')) ax.x.grid = true; if (kid(grid, 'minx')) ax.x.minorGrid = true; if (kid(grid, 'majy')) ax.y.grid = true; if (kid(grid, 'miny')) ax.y.minorGrid = true; }
@@ -921,7 +921,7 @@
   }
   function xmlCurve(ctx, Ly, c) {
     const a = c.a, type = +a.type, tp = TYPE[type];
-    if (!tp) { skip(ctx, 'curves of a kind BluePlot does not draw (QtiPlot type ' + type + ')'); return; }
+    if (!tp) { skip(ctx, 'curves of a kind BlueMolPlot does not draw (QtiPlot type ' + type + ')'); return; }
     const y = xmlColumn(ctx, a.table, a.y);
     if (!y) { skip(ctx, 'curves whose data are not in the project'); return; }
     if (tp === 'box') {
@@ -974,7 +974,7 @@
   function xmlFunction(ctx, Ly, f) {
     const a = f.a, expr = a.expr || a.formula || (kid(f, 'expression') || {}).text;
     const from = +(a.from !== undefined ? a.from : a.start), to = +(a.to !== undefined ? a.to : a.end);
-    if (!expr || !isFinite(from) || !isFinite(to)) { skip(ctx, 'function curves BluePlot could not read'); return; }
+    if (!expr || !isFinite(from) || !isFinite(to)) { skip(ctx, 'function curves BlueMolPlot could not read'); return; }
     addFunction(ctx, Ly, renameVar(expr, a.var || 'x', 'x'), [from, to], +a.points || 200, a.title || expr);
   }
   function xmlSpectrogram(ctx, Ly, s) {

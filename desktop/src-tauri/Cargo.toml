@@ -1,7 +1,7 @@
 [package]
 name = "blueplot"
-version = "0.2.1"
-description = "BluePlot: worksheets, scientific graphs, curve fitting and statistics"
+version = "0.2.2"
+description = "BlueMolPlot: worksheets, scientific graphs, curve fitting and statistics"
 authors = ["Frederico Henrique Do. C. R. Ferreira"]
 license = "MIT"
 repository = "https://github.com/fred4h/BlueMolPlot"

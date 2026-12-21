@@ -1,4 +1,4 @@
-# BluePlot desktop app (Tauri 2). A push builds the Linux app only (the system BluePlot is used on); "Run workflow"
+# BlueMolPlot desktop app (Tauri 2). A push builds the Linux app only (the system BlueMolPlot is used on); "Run workflow"
 # can build Windows or macOS too. Each build is started once with a self-test (it imports a file, draws a graph,
 # fits, saves through the host) and its installers are kept as run artifacts.
 name: Desktop builds
@@ -104,7 +104,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: BluePlot-${{ matrix.name }}
+          name: BlueMolPlot-${{ matrix.name }}
           if-no-files-found: ignore
           path: |
             desktop/src-tauri/target/release/bundle/deb/*.deb

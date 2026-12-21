@@ -1,4 +1,4 @@
-/* BluePlot — images (BP.image): reading PNG, TIFF (8, 16 and 32-bit, uncompressed, LZW, Deflate, PackBits; strips or
+/* BlueMolPlot — images (BP.image): reading PNG, TIFF (8, 16 and 32-bit, uncompressed, LZW, Deflate, PackBits; strips or
  * tiles) and BMP into grey values and RGBA; operations on matrices (smoothing, median, edges, threshold with Otsu's
  * level, inversion, histogram equalization, background subtraction by a morphological opening, rotation, flips,
  * cropping, resizing, line profiles, particle counting); and the arithmetic of the digitizer (axes calibrated from four
@@ -26,7 +26,7 @@
     if (k === 'tiff') return decodeTiff(b);
     if (k === 'bmp') return decodeBmp(b);
     if (k) throw new Error('This ' + k.toUpperCase() + ' image is decoded by the browser, not here.');
-    throw new Error('Not an image BluePlot can read.');
+    throw new Error('Not an image BlueMolPlot can read.');
   }
   /** Grey values and RGBA from interleaved samples (channels 1–4, any depth), alpha left out of the grey value. */
   function fromSamples(w, h, ch, samples, maxV, bits) {

@@ -1,4 +1,4 @@
-/* BluePlot — the data model (BP.data): projects, folders, workbooks with worksheets and columns, matrices, notes,
+/* BlueMolPlot — the data model (BP.data): projects, folders, workbooks with worksheets and columns, matrices, notes,
  * and the operations on them. Graph windows are created by BP.graph; this module only keeps them in the project.
  *
  * project = { format: 'blueplot-project', version, name, folders: [{id, name, parent}], windows: [window], active }
@@ -474,13 +474,13 @@
   function stringify(p) { return JSON.stringify(p, (p.windows ? hasInfinity(p) : hasInfinity({ windows: [p] })) ? infReplacer : undefined); }
   function serialize(p) {
     p.modified = new Date().toISOString();
-    p.app = 'BluePlot ' + (BP.version || '');
+    p.app = 'BlueMolPlot ' + (BP.version || '');
     return stringify(p);
   }
   function revive(p) {
-    if (!p || typeof p !== 'object' || p.format !== 'blueplot-project') throw new Error('This is not a BluePlot project file.');
+    if (!p || typeof p !== 'object' || p.format !== 'blueplot-project') throw new Error('This is not a BlueMolPlot project file.');
     if (!(p.version >= 1)) throw new Error('Unknown project version.');
-    if (p.version > 1) p.warnings = ['This project was saved by a newer BluePlot (format ' + p.version + '); some parts may be missing.'];
+    if (p.version > 1) p.warnings = ['This project was saved by a newer BlueMolPlot (format ' + p.version + '); some parts may be missing.'];
     p.folders = Array.isArray(p.folders) && p.folders.length ? p.folders : [{ id: 'root', name: 'Project', parent: null }];
     if (!p.folders.some(f => f.id === 'root')) p.folders.unshift({ id: 'root', name: 'Project', parent: null });
     // damaged or hand-edited files: entries that are not objects are dropped, ids that are missing or used twice where

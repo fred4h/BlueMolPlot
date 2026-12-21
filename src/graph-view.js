@@ -1,4 +1,4 @@
-/* BluePlot — the graph window (BP.GraphView): the page drawn on a canvas at any zoom, with tools to select and
+/* BlueMolPlot — the graph window (BP.GraphView): the page drawn on a canvas at any zoom, with tools to select and
  * move things (legend, annotations), zoom and pan axes, read data values, add text, arrows, lines and shapes,
  * rotate 3D layers, and a context menu for every part of the graph. */
 (function (BP) {

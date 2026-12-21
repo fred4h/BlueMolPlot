@@ -1,7 +1,7 @@
-# BluePlot desktop app
+# BlueMolPlot desktop app
 
-BluePlot runs as a program of its own, built with [Tauri 2](https://tauri.app): a native window around the same page
-as `BluePlot.html`, with its own icon, a menu entry, installers and the `.bplot` file type. The window uses each
+BlueMolPlot runs as a program of its own, built with [Tauri 2](https://tauri.app): a native window around the same page
+as `BlueMolPlot.html`, with its own icon, a menu entry, installers and the `.bplot` file type. The window uses each
 system's web engine: WebKitGTK on Linux, Edge WebView2 on Windows, WebKit on macOS.
 
 | Part | What it does |
@@ -10,13 +10,13 @@ system's web engine: WebKitGTK on Linux, Edge WebView2 on Windows, WebKit on mac
 | `src-tauri/src/selftest.js` | The start-up check run by the cloud builds (`--self-test=report.json data.csv`) |
 | `src-tauri/tauri.conf.json` | Name, icons, installers, file types; `tauri.<os>.conf.json` adjust it per system |
 | `src-tauri/linux/` | The menu entry template, the MIME type of `.bplot`, the package scripts |
-| `src-tauri/windows/hooks.nsh` | Windows installer: `.bplot` opens in BluePlot; data files and QtiPlot and Origin projects get "Open with" |
+| `src-tauri/windows/hooks.nsh` | Windows installer: `.bplot` opens in BlueMolPlot; data files and QtiPlot and Origin projects get "Open with" |
 | `www/` | The page, copied in by `tools/build.py` (not in git) |
 
 ## Building
 
 ```bash
-python3 tools/build.py                      # dist/BluePlot.html, desktop/www/index.html and the icons
+python3 tools/build.py                      # dist/BlueMolPlot.html, desktop/www/index.html and the icons
 cd desktop && npx @tauri-apps/cli@2 build   # installers in src-tauri/target/release/bundle/
 ```
 

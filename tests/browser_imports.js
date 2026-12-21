@@ -1,6 +1,6 @@
 /* Opening QtiPlot and Origin projects in the page (headless Chromium): the files go through File → Open as they would
  * from the user's disk, open as whole projects in the windowed workspace, and leave a report in the results log.
- * node tests/browser_imports.js   (PAGE=file:///…/dist/BluePlot.html for the built file) */
+ * node tests/browser_imports.js   (PAGE=file:///…/dist/BlueMolPlot.html for the built file) */
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 

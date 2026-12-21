@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2.2 — 2026-12-21
+
+- The app is now called **BlueMolPlot** (formerly BluePlot), like its repository: window title, menus and dialogs,
+  installers (`BlueMolPlot_…`), the single-file `BlueMolPlot.html` and the docs. What other programs and your computer
+  know it by stays the same, so settings, file types and updates carry over: the app identifier
+  (`org.blueplot.BluePlot`), the program file (`blueplot`), the package names, project files (`.bplot`) and their file
+  type.
+
 ## 0.2.1 — 2026-12-21
 
 - The workspace scrolls right and down as far as the windows reach (scroll bars, wheel, trackpad, or a drag on its

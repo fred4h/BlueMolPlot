@@ -1,4 +1,4 @@
-/* BluePlot tests: Origin projects (src/origin.js). The test writes its own small .opj and .opju files, record by record,
+/* BlueMolPlot tests: Origin projects (src/origin.js). The test writes its own small .opj and .opju files, record by record,
  * from the layout the reader expects, so that no third-party project files are needed. (The reader was also checked by
  * hand against real projects saved by Origin 7.5 to 2022b and Origin 2019.) */
 'use strict';
@@ -143,8 +143,8 @@ check('opj: hidden options are dropped', Bc.longName === 'Signal' && Bc.units ==
 check('opj: numbers and missing values', near(Bc.data[0], 2.5) && Number.isNaN(Bc.data[1]) && near(Bc.data[4], 10.5), Bc.data);
 check('opj: a column formula that does not give the column\'s values stays in the comments', /Origin formula: col\(A\)\*2/.test(Bc.comments) && !Bc.formula, [Bc.comments, Bc.formula]);
 check('opj: a column formula that gives Origin\'s values becomes a kept formula', Dc.formula === '(3 - abs(col(A) - 3)) / 10' && !/Origin formula/.test(Dc.comments), [Dc.formula, Dc.comments]);
-check('opj: … and Origin formulas BluePlot cannot use are counted', p.importInfo.warnings.some(w => /1 Origin column formula uses/.test(w)), p.importInfo.warnings);
-check('opj: LabTalk to BluePlot formulas', O.originFormula('Col(A)*2 + wcol(2)', ['A', 'B']) === 'col(A)*2 + B' && O.originFormula('max(col(B)) - Min(A)', ['A', 'B']) === 'maxof(col(B)) - minof(A)' && O.originFormula('nint(A)+int(B)', []) === 'round(A)+trunc(B)'
+check('opj: … and Origin formulas BlueMolPlot cannot use are counted', p.importInfo.warnings.some(w => /1 Origin column formula uses/.test(w)), p.importInfo.warnings);
+check('opj: LabTalk to BlueMolPlot formulas', O.originFormula('Col(A)*2 + wcol(2)', ['A', 'B']) === 'col(A)*2 + B' && O.originFormula('max(col(B)) - Min(A)', ['A', 'B']) === 'maxof(col(B)) - minof(A)' && O.originFormula('nint(A)+int(B)', []) === 'round(A)+trunc(B)'
   && O.originFormula('col(A)*$(x)', []) === null && O.originFormula('[Book2]Sheet1!A', []) === null && O.originFormula('rnd()', []) === null && O.originFormula('A=1;B', []) === null && O.originFormula('wcol(9)', ['A']) === null);
 check('opj: text & numeric cells', C.data[0] === 'low' && C.data[2] === 3 && C.data[4] === 'top', C.data);
 check('opj: plain doubles', near(Dc.data[2], 0.3) && Dc.data.length === 5);
@@ -407,7 +407,7 @@ check('text: bold, italic, sub, sup', T('\\b(B)\\i(i)H\\-(2)O\\+(+)') === '\\bf{
 check('text: Greek and character codes', T('\\g(D)E = 5 \\(197) \\(x3B1)') === 'ΔE = 5 Å α', T('\\g(D)E = 5 \\(197) \\(x3B1)'));
 check('text: fonts and colours keep their text', T('\\f:Arial(x)\\c4(y)\\p150(z)') === 'xyz');
 check('text: substitutions', T('%(1) vs %(2)', s => (s === '1' ? 'a_b' : null)) === 'a\\_b vs', T('%(1) vs %(2)', s => (s === '1' ? 'a_b' : null)));
-check('text: BluePlot markup characters are escaped', T('x^2_1') === 'x\\^2\\_1');
+check('text: BlueMolPlot markup characters are escaped', T('x^2_1') === 'x\\^2\\_1');
 // the synthetic projects are also fixtures for the browser test (tests/browser_imports.js)
 {
   const fs = require('fs'), path = require('path');

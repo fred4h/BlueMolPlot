@@ -1,11 +1,13 @@
-# BluePlot
+# BlueMolPlot
+
+*(formerly BluePlot)*
 
 **Worksheets, scientific graphs, curve fitting and statistics** — a desktop program for Linux, Windows and macOS, in
 the spirit of Origin and QtiPlot, built the same way as [BlueMolecule](https://github.com/fred4h/BlueMolecule):
 one plain-JavaScript page, wrapped by [Tauri 2](https://tauri.app) in a native window with its own icon, installers
 and "Open with" entries.
 
-> **A vibe-coded project.** BluePlot's code was written by an AI assistant (Claude, by Anthropic) from its author's
+> **A vibe-coded project.** BlueMolPlot's code was written by an AI assistant (Claude, by Anthropic) from its author's
 > instructions. The statistics and fits are checked by automated tests against SciPy and NumPy, and the interface by
 > tests in a real browser — but, as with any software, check results that matter against another tool.
 
@@ -21,7 +23,7 @@ and "Open with" entries.
   reach; their places are saved with the project.
 - **Opens QtiPlot and Origin projects**: QtiPlot `.qti` and `.qti.gz` with tables, matrices, notes, folders and graphs;
   Origin `.opj` (Origin 4 to 2022b) and `.opju` (2018 and later) with workbooks, matrices, notes, folders and graphs;
-  Origin column formulas that BluePlot can compute become kept formulas. What could not be brought over is listed in
+  Origin column formulas that BlueMolPlot can compute become kept formulas. What could not be brought over is listed in
   the Results.
 - Columns with a **role** (X, Y, Z, X error, Y error, label), long name, units and comments, like Origin.
 - **Column formulas** (`B = (A - mean(A)) / sd(A)`), kept and recalculated when the data change; series and random
@@ -85,25 +87,25 @@ Not there (yet): a scripting console, connections to database servers (SQLite fi
 
 ## Install
 
-Download the latest release from the **[Releases page](https://github.com/fred4h/BlueMolPlot/releases)**. BluePlot is a
+Download the latest release from the **[Releases page](https://github.com/fred4h/BlueMolPlot/releases)**. BlueMolPlot is a
 desktop program of its own (its own window and icon, not a browser tab) with a built-in updater:
 
 | System | Download | Install |
 |---|---|---|
-| Any 64-bit Linux, Arch included | `BluePlot_VERSION_amd64.AppImage` | `chmod +x` it and run it; it updates itself |
-| Ubuntu, Kubuntu, Debian… | `BluePlot_VERSION_amd64.deb` | `sudo apt install ./BluePlot_VERSION_amd64.deb` |
-| Windows 10 and 11 | `BluePlot_VERSION_x64-setup.exe` | Run it (no administrator rights needed); the first time, SmartScreen asks: *More info › Run anyway* ([details](docs/installation.md#windows)) |
-| macOS 10.15 or later, Apple silicon and Intel | `BluePlot_VERSION_universal.dmg` | Drag BluePlot into Applications; the first time, open it with right-click › *Open* ([details](docs/installation.md#macos)) |
+| Any 64-bit Linux, Arch included | `BlueMolPlot_VERSION_amd64.AppImage` | `chmod +x` it and run it; it updates itself |
+| Ubuntu, Kubuntu, Debian… | `BlueMolPlot_VERSION_amd64.deb` | `sudo apt install ./BlueMolPlot_VERSION_amd64.deb` |
+| Windows 10 and 11 | `BlueMolPlot_VERSION_x64-setup.exe` | Run it (no administrator rights needed); the first time, SmartScreen asks: *More info › Run anyway* ([details](docs/installation.md#windows)) |
+| macOS 10.15 or later, Apple silicon and Intel | `BlueMolPlot_VERSION_universal.dmg` | Drag BlueMolPlot into Applications; the first time, open it with right-click › *Open* ([details](docs/installation.md#macos)) |
 
 **Updates**: Help › Check for updates… asks GitHub for the latest release, as BlueMolecule does. A new version is
-installed only after its signature is checked. BluePlot also checks when it starts, unless you untick that in the same
+installed only after its signature is checked. BlueMolPlot also checks when it starts, unless you untick that in the same
 dialog ([details](docs/installation.md#updates)).
 
 **Build it yourself**: on Arch Linux, `packaging/arch/PKGBUILD` makes a native package (`makepkg -si`); on other
 Linux systems `tools/install-linux.sh` installs into `~/.local`. Builds from source do not update themselves. Details,
 uninstalling and troubleshooting: [docs/installation.md](docs/installation.md).
 
-**Without installing anything**: open `BluePlot.html` from a release (or `dist/BluePlot.html` after a build) in
+**Without installing anything**: open `BlueMolPlot.html` from a release (or `dist/BlueMolPlot.html` after a build) in
 Chrome, Edge or Firefox. Everything works except the system's own Open and Save dialogs and the updater.
 
 ## Use
@@ -116,7 +118,7 @@ keyboard and mouse shortcuts.
 ## Build and test
 
 ```bash
-python3 tools/build.py                       # dist/BluePlot.html and desktop/www/index.html
+python3 tools/build.py                       # dist/BlueMolPlot.html and desktop/www/index.html
 for t in tests/test_*.js; do node "$t"; done # 523 checks of the computing code (Node.js 18 or newer)
 npm install --no-save playwright@1 && npx playwright install chromium
 node tests/browser_test.js                   # the interface in Chromium; screenshots in /tmp/bpui

@@ -1,4 +1,4 @@
-/* BluePlot — DEFLATE decoding (RFC 1951), gzip and zlib wrappers, and ZIP archives (read and write), BP.zip.
+/* BlueMolPlot — DEFLATE decoding (RFC 1951), gzip and zlib wrappers, and ZIP archives (read and write), BP.zip.
  * Written from the format descriptions (RFC 1950-1952, PKWARE APPNOTE). Used for Excel (.xlsx) and OpenDocument
  * (.ods) files, which are ZIP archives of XML, and for compressed project files. Writing uses BP.imagex.deflate.
  *   inflate(bytes)           raw DEFLATE stream -> Uint8Array (an error when the stream is damaged or cut short)
@@ -211,7 +211,7 @@
       const en = entries.get(name);
       if (!en) return null;
       if (cache.has(name)) return cache.get(name);
-      if (twice.has(name)) throw new Error('The archive holds two different files called ' + name + ': BluePlot cannot tell which one is meant.');
+      if (twice.has(name)) throw new Error('The archive holds two different files called ' + name + ': BlueMolPlot cannot tell which one is meant.');
       if (en.flags & 1) throw new Error(name + ' is encrypted.');
       const lh = en.lho;
       if (lh + 30 > b.length || u32(b, lh) !== 0x04034b50) throw new Error('Damaged ZIP archive (local header of ' + name + ').');
@@ -230,7 +230,7 @@
   }
 
   function writeZip(files) {
-    // the plain ZIP format counts 65535 files and 4 GB at most (more needs ZIP64, which BluePlot does not write)
+    // the plain ZIP format counts 65535 files and 4 GB at most (more needs ZIP64, which BlueMolPlot does not write)
     if (files.length > 0xffff) throw new Error('An archive of more than 65535 files cannot be written.');
     const enc = new TextEncoder(), parts = [], central = [];
     let offset = 0;

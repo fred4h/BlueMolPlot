@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.0 — 2026-12-27
+
+- **The Blue link**: BlueMolecule (**→ BlueMolPlot** above its plots) and BlueMolDraft (above its predicted
+  spectra) send their data here. It opens as a workbook, one sheet per table, with units and column roles, and its
+  graph: the sender's series and plot types (lines, sticks…), axis titles, reversed or log axes. The desktop app
+  registers the link files (`.bplotlink`), takes them from a running BlueMolecule or BlueMolDraft, and records where
+  it is installed so that they can start it ([docs/blue-link.md](docs/blue-link.md)).
+
 ## 0.2.2 — 2026-12-21
 
 - The app is now called **BlueMolPlot** (formerly BluePlot), like its repository: window title, menus and dialogs,

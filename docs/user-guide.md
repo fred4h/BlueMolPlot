@@ -86,6 +86,17 @@ the workbook's comments list the variables of the file with their sizes.
 **File › Import with options** (Ctrl+I) lets you choose the format, delimiter, decimal separator, number of header
 lines and lines to skip. Gzip-compressed files (`.gz`) are read directly. Each file becomes a new workbook.
 
+### From BlueMolecule and BlueMolDraft
+
+**→ BlueMolPlot** in BlueMolecule (above any of its plots) and in BlueMolDraft (above its predicted spectra) sends the
+data here. It opens as a new workbook and its graph: one sheet per table, with column names, units and roles, and the
+sender's series, plot types and axes (a reversed wavenumber axis stays reversed). Where it came from is in the
+workbook's comments.
+
+In the desktop apps, the other app starts BlueMolPlot, or uses the one already open; start BlueMolPlot once after
+installing it so that the others can find it. Without the desktop apps, the sender saves a `.bplotlink` file: open it
+here with **File › Open**. See [the Blue link](blue-link.md).
+
 ## Worksheets
 
 A column has a **short name** (A, B, C… used in formulas), a **long name**, **units** and **comments** (the rows

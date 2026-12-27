@@ -8,5 +8,5 @@ Icon=blueplot
 Terminal=false
 Categories=Education;Science;DataVisualization;Math;
 Keywords=plot;graph;chart;data;statistics;fit;worksheet;origin;qtiplot;
-MimeType=application/x-blueplot-project;text/csv;text/tab-separated-values;application/x-xvg;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;
+MimeType=application/x-blueplot-project;application/x-bluemolplot-link;text/csv;text/tab-separated-values;application/x-xvg;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;
 StartupWMClass=blueplot

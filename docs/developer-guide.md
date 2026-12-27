@@ -14,6 +14,7 @@ single-file build and in Node.js for the tests.
 | `formula.js` | `formula` | The formula language: tokenizer, parser, compiler to closures (no `eval`), functions |
 | `data.js` | `data` | The project model: workbooks, sheets, columns, matrices, notes, folders; recalculation, sorting, filtering, reshaping; saving and reading projects |
 | `io.js` | `io` | Importers (text, xvg, mdout, NAMD, xlsx, ods, JSON) and exporters (CSV, TSV, xlsx, JSON, LaTeX, HTML); an import may also describe graphs (`graphs`: spreadsheet charts, the plot of an `.xvg`) |
+| `blue-link.js` | `BlueLink` (global) | The Blue link: the exchange format of BlueMolecule, BlueMolPlot and BlueMolDraft (the same file in the three repositories; [blue-link.md](blue-link.md)). `io.js` reads `.bplotlink` files with it; the desktop host (`desktop/src-tauri/src/bluelink.rs`, also shared) registers this app in `blue-suite/apps.json` so that the others can start it |
 | `stats.js` | `stats` | Distributions, descriptive statistics, least squares (Householder QR), hypothesis tests, ANOVA, correlation |
 | `stats-more.js` | `stats` (added) | PCA (Jacobi eigenvectors), k-means and hierarchical clustering, ROC, Kaplan–Meier and log-rank, repeated-measures ANOVA, Dunn's test, p-value adjustments |
 | `fit.js` | `fit` | Linear, polynomial and multiple regression; Levenberg–Marquardt (one core, `levenberg`, for curve, global and surface fits); the model libraries; bands; peak fitting; global fits; surface fits |

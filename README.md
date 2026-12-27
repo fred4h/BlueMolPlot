@@ -32,6 +32,10 @@ and "Open with" entries.
 - **Import**: CSV, TSV, DAT and other text tables (delimiter and decimal comma found automatically, names, units and
   comment rows), Excel `.xlsx` and `.xls`, OpenDocument `.ods`, JSON, GROMACS `.xvg`, Amber `mdout`, NAMD logs,
   cpptraj output, MATLAB `.mat` (up to v7.3), netCDF (classic and netCDF-4), HDF5, SQLite files, gzip-compressed files. **Export**: CSV, TSV, text, Excel, JSON, LaTeX (booktabs), HTML.
+- **From BlueMolecule and BlueMolDraft**: **→ BlueMolPlot** in [BlueMolecule](https://github.com/fred4h/BlueMolecule)
+  (any plot: IR, Raman, UV-Vis and NMR spectra, optimisation and scan profiles…) and in
+  [BlueMolDraft](https://github.com/fred4h/BlueMolDraft) (predicted NMR and MS spectra) opens here as a workbook and
+  its graph, with the axes as they were. See [the Blue link](docs/blue-link.md).
 - Matrices from a formula or from scattered X, Y, Z columns (gridded), and back to columns.
 
 **Graphs** (32 plot types, plus stacked and multi-panel variants)

@@ -177,7 +177,7 @@
   }
   app.refresh = refreshAfterChange;
   app.markDirty = () => { app.dirty = true; updateTitle(); scheduleAutosave(); };
-  function updateTitle() { document.title = (app.dirty ? '• ' : '') + (app.project ? app.project.name : '') + ' — BlueMolPlot'; }
+  function updateTitle() { if (BP.native.setUnsaved) BP.native.setUnsaved(app.dirty && !!(app.project && app.project.windows.length)); document.title = (app.dirty ? '• ' : '') + (app.project ? app.project.name : '') + ' — BlueMolPlot'; }
   function renderAll() {
     renderTree(); renderProps(); updateTitle(); updateSelStats(); welcomeState();
   }
@@ -1133,6 +1133,7 @@
     makeWorkspace();
     setProject(D.newProject('Untitled'));
     BP.native.onOpenFile(doc => app.openFiles([doc]));
+    BP.native.onCloseRequest(confirmDiscard);
     if (!(window.BP_TAURI && window.BP_TAURI.selfTest)) await offerRestore();
     // the check for a new version, a little after start-up (on unless unticked in Help → Check for updates)
     if (BP.native.updates && BP.native.updates.supported && updatesAuto() && !(window.BP_TAURI && window.BP_TAURI.selfTest)) setTimeout(() => checkUpdates(false), 8000);

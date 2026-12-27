@@ -4,7 +4,9 @@
  *   'tauri-app' — the desktop app (desktop/src-tauri, Tauri 2; window.__TAURI__ and window.BP_TAURI). Requests are
  *                 Tauri commands: bp_ready, bp_read, bp_open_dialog, bp_save, bp_write, bp_copy, bp_log, bp_open_url,
  *                 bp_update_check, bp_update_install. Documents from the command line, "Open with" and a second launch
- *                 come from bp_ready and "bp-open" events as {name, size, fileId}, read with bp_read;
+ *                 come from bp_ready and "bp-open" events as {name, size, fileId}, read with bp_read. While there is
+ *                 unsaved work (bp_unsaved), closing the window or quitting sends "bp-close" instead: the page asks and
+ *                 answers with bp_quit when the program may close;
  *   'browser'   — a plain browser: save/copy report "not handled" (null) so the page uses its own paths.
  */
 (function (BP) {
@@ -110,6 +112,29 @@
       return open ? open.apply(G, arguments) : null;
     };
   }
+  // ---------------- closing with unsaved work (a browser has beforeunload for this; the desktop window does not) ----------------
+  let unsaved = false, asking = false;
+  /** Tell the desktop app whether the page has unsaved work: then it asks (onCloseRequest) before it closes. */
+  function setUnsaved(flag) {
+    flag = !!flag;
+    if (kind !== 'tauri-app' || flag === unsaved) return;
+    unsaved = flag;
+    invoke('bp_unsaved', { unsaved: flag }).catch(e => console.error(e));
+  }
+  /** cb() → Promise<boolean>, called when the user closes the window or quits with unsaved work: true lets the program
+   *  close, false keeps it open. A second click on the close button while cb is asking does not ask twice. */
+  function onCloseRequest(cb) {
+    const ev = kind === 'tauri-app' ? TAURI.event : null;
+    if (!ev || typeof ev.listen !== 'function') return;
+    ev.listen('bp-close', async () => {
+      invoke('bp_close_heard').catch(() => {});
+      if (asking) return;
+      asking = true;
+      try { if (await cb()) await invoke('bp_quit'); }
+      catch (e) { console.error(e); }
+      finally { asking = false; }
+    });
+  }
   const updates = kind === 'tauri-app' ? Object.freeze({
     supported: !!(G.BP_TAURI && G.BP_TAURI.updates),
     selfInstall: !(G.BP_TAURI && G.BP_TAURI.os === 'linux' && !G.BP_TAURI.appImage),
@@ -118,6 +143,6 @@
     install: () => invoke('bp_update_install')
   }) : null;
   const openUrl = url => (kind === 'tauri-app' ? invoke('bp_open_url', { url }) : Promise.resolve(G.open(url, '_blank', 'noopener')));
-  BP.native = { kind, save, write, copyText, log, onOpenFile, openUrl, openDialog: kind === 'tauri-app' ? openDialog : null, updates, info: () => (kind === 'tauri-app' ? invoke('bp_info') : Promise.resolve(null)) };
+  BP.native = { kind, save, write, copyText, log, onOpenFile, openUrl, setUnsaved, onCloseRequest, openDialog: kind === 'tauri-app' ? openDialog : null, updates, info: () => (kind === 'tauri-app' ? invoke('bp_info') : Promise.resolve(null)) };
   if (kind === 'tauri-app') tauriStart();
 })(typeof window !== 'undefined' ? (window.BP = window.BP || {}) : (globalThis.BP = globalThis.BP || {}));

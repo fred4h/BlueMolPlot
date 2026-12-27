@@ -8,6 +8,8 @@
 //   bp_copy, bp_log   the clipboard and a log file
 //   bp_open_url       web links in the default browser, not in this window
 //   bp_info           version, system and memory
+//   bp_unsaved        whether the page has unsaved work; closing the window then asks the page ("bp-close"), which
+//                     answers with bp_close_heard at once and bp_quit when the program may close
 //   bp_update_check, bp_update_install   the built-in updater (signed with BlueMolPlot's own key)
 //   bp_self_test_done the report of `--self-test=report.json` (used by the cloud builds)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -19,9 +21,10 @@ use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// Bytes per bp_read reply.
 const READ_MAX: u64 = 64 * 1024 * 1024;
@@ -150,19 +153,84 @@ fn safe_name(name: &str) -> String {
     }
 }
 
-/// Write a file through a temporary file next to it, so that a failed write never leaves half a project.
+/// Write a file through a temporary file next to it, so that a failed write never leaves half a project. A link is
+/// followed (the file it points to is written, the link stays), and a file written again keeps its permissions.
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!("{}.part", path.extension().and_then(|e| e.to_str()).unwrap_or("tmp")));
-    {
-        let mut f = File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
+    let target = match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+        _ => path.to_path_buf(),
+    };
+    let old = std::fs::metadata(&target).ok();
+    if let Some(m) = &old {
+        if !m.is_file() {
+            return std::fs::write(&target, bytes);
+        }
+        OpenOptions::new().write(true).open(&target)?; // a read-only file is not replaced behind the user's back
     }
-    std::fs::rename(&tmp, path).or_else(|_| {
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(".part");
+    let tmp = target.with_file_name(name);
+    let Ok(mut f) = File::create(&tmp) else {
+        // no new file can be made in this folder (its rights, or a name that is too long): write directly
+        return std::fs::write(&target, bytes);
+    };
+    let written = f.write_all(bytes).and_then(|_| f.sync_all());
+    drop(f);
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp); // a full disk: the file on disk stays as it was
+        return Err(e);
+    }
+    if let Some(m) = old {
+        let _ = std::fs::set_permissions(&tmp, m.permissions());
+    }
+    std::fs::rename(&tmp, &target).or_else(|_| {
         // some file systems refuse to replace: write directly
         let _ = std::fs::remove_file(&tmp);
-        std::fs::write(path, bytes)
+        std::fs::write(&target, bytes)
     })
+}
+
+// ---------------------------------------------------------------- closing with unsaved work
+
+/// Whether the page has unsaved work, and when it was last asked to close without having heard it yet.
+#[derive(Default)]
+struct Closing {
+    unsaved: AtomicBool,
+    asked: Mutex<Option<Instant>>,
+}
+
+/// With unsaved work, ask the page before closing ("bp-close"): true when the window has to stay open meanwhile. A page
+/// that did not even hear the last request (it hangs) cannot keep the window open: a later click closes it.
+fn ask_first(app: &AppHandle) -> bool {
+    let closing = app.state::<Closing>();
+    if !closing.unsaved.load(Ordering::Relaxed) {
+        return false;
+    }
+    {
+        let mut asked = closing.asked.lock().unwrap();
+        match *asked {
+            Some(t) if t.elapsed() > Duration::from_secs(4) => return false,
+            Some(_) => {}
+            None => *asked = Some(Instant::now()),
+        }
+    }
+    app.emit("bp-close", ()).is_ok()
+}
+
+/// The menu of a macOS app, with a Quit item (Cmd+Q) of its own: the system's one ends the program at once, without the
+/// question about unsaved work.
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+    let menu = Menu::default(app)?;
+    if let Some(app_menu) = menu.items()?.first().and_then(|m| m.as_submenu()) {
+        let n = app_menu.items()?.len();
+        if n > 0 {
+            app_menu.remove_at(n - 1)?; // Quit is the last item
+        }
+        app_menu.append(&MenuItem::with_id(app, "app-quit", "Quit BlueMolPlot", true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
 }
 
 // ---------------------------------------------------------------- commands
@@ -179,6 +247,21 @@ fn bp_info(app: AppHandle) -> Value {
     let (total, avail) = memory();
     json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS,
             "memTotal": total, "memAvailable": avail, "updates": updater_key().is_some() })
+}
+
+#[tauri::command]
+fn bp_unsaved(closing: State<'_, Closing>, unsaved: bool) {
+    closing.unsaved.store(unsaved, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn bp_close_heard(closing: State<'_, Closing>) {
+    *closing.asked.lock().unwrap() = None;
+}
+
+#[tauri::command]
+fn bp_quit(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -312,6 +395,16 @@ fn bp_self_test_done(app: AppHandle, test: State<'_, SelfTest>, report: Value, i
     app.exit(if ok { 0 } else { 1 });
 }
 
+/// What a click on the window's close button does, for the self-test.
+#[tauri::command]
+fn bp_self_test_close(app: AppHandle, test: State<'_, SelfTest>) {
+    if test.report.is_some() {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.close();
+        }
+    }
+}
+
 // ---------------------------------------------------------------- updates
 
 /// BlueMolPlot's public update key, given to release builds (BP_UPDATER_PUBKEY); other builds do not update.
@@ -387,7 +480,14 @@ fn main() {
     let self_test = launch.self_test.clone();
     let files = launch.files;
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(mac_menu).on_menu_event(|app, event| {
+        if event.id().as_ref() == "app-quit" && !ask_first(app) {
+            app.exit(0);
+        }
+    });
+    let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             // a second launch (Open with while BlueMolPlot runs): its documents go to this window
             let l = parse_args(&argv, Path::new(&cwd));
@@ -404,9 +504,18 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Docs::default())
         .manage(SelfTest { report: self_test.clone() })
+        .manage(Closing::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if ask_first(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             bp_ready, bp_info, bp_read, bp_open_dialog, bp_save, bp_write, bp_copy, bp_log, bp_open_url,
-            bp_update_check, bp_update_install, bp_self_test_done
+            bp_unsaved, bp_close_heard, bp_quit, bp_update_check, bp_update_install, bp_self_test_done,
+            bp_self_test_close
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -431,8 +540,9 @@ fn main() {
                 .disable_drag_drop_handler() // files dropped on the window reach the page, as in a browser
                 .initialization_script(&init)
                 .on_navigation(move |url| {
-                    // the page itself: tauri://localhost (macOS, Linux) or http://tauri.localhost (Windows)
-                    let local = matches!(url.scheme(), "tauri" | "asset" | "about" | "blob" | "data")
+                    // the page itself: tauri://localhost (macOS, Linux) or http://tauri.localhost (Windows). data: and
+                    // blob: pages never replace it (something dropped on the window would take the project with it)
+                    let local = matches!(url.scheme(), "tauri" | "asset" | "about")
                         || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
                     if !local && matches!(url.scheme(), "http" | "https" | "mailto") {
                         use tauri_plugin_opener::OpenerExt;

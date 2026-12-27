@@ -1,7 +1,8 @@
 /* BlueMolPlot desktop self-test (blueplot --self-test=report.json [files…]), run by the cloud builds on each system.
  * It checks what the desktop engine must do: the page starts, the files named on the command line arrive through the
- * native bridge and are imported, a graph is drawn and turned into a picture, statistics and a fit run, and a save
- * goes through the host. The host writes the report (and report.png) and exits: 0 when every check passed. */
+ * native bridge and are imported, a graph is drawn and turned into a picture, statistics and a fit run, a save goes
+ * through the host, and closing the window with unsaved work asks first. The host writes the report (and report.png)
+ * and exits: 0 when every check passed. */
 (function () {
   'use strict';
   if (!window.BP_TAURI || !window.BP_TAURI.selfTest || window.top !== window) return;
@@ -51,6 +52,19 @@
     const saved = await BP.native.save('self-test.bplot', BP.zip.gzip(new TextEncoder().encode(BP.data.serialize(app.project))));
     rep.checks.save = !!(saved && saved.ok);
     if (saved && saved.fileId) rep.checks.write = !!(await BP.native.write(saved.fileId, new TextEncoder().encode('overwritten'))).ok;
+    // the window's close button with unsaved work: the page asks, and the window stays when the answer is Cancel
+    let asked = false;
+    await window.__TAURI__.event.listen('bp-close', () => { asked = true; });
+    app.markDirty();
+    BP.native.setUnsaved(true);
+    await new Promise(r => setTimeout(r, 300));
+    await invoke('bp_self_test_close');
+    const box = await wait(() => { const d = document.querySelector('dialog[open]'); return d && /not saved/i.test(d.textContent) && d; }, 8000, 'the question about unsaved work').catch(() => null);
+    rep.checks.closeAsks = asked && !!box;
+    const cancel = box && Array.from(box.querySelectorAll('button')).find(b => /^cancel$/i.test(b.textContent.trim()));
+    if (cancel) cancel.click();
+    await new Promise(r => setTimeout(r, 500));
+    rep.checks.closeCancelled = !!cancel && !document.querySelector('dialog[open]');
     rep.seconds = +((performance.now() - t0) / 1000).toFixed(2);
     rep.ok = Object.values(rep.checks).every(Boolean) && rep.errors.length === 0;
     await invoke('bp_self_test_done', { report: rep, image: b64(png) });

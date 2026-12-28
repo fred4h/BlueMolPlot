@@ -5,6 +5,11 @@
     <glob pattern="*.bplot"/>
     <sub-class-of type="application/gzip"/>
   </mime-type>
+  <mime-type type="application/x-bluemolplot-link">
+    <comment>Blue link for BlueMolPlot (sent by BlueMolecule or BlueMolDraft)</comment>
+    <glob pattern="*.bplotlink"/>
+    <sub-class-of type="application/json"/>
+  </mime-type>
   <mime-type type="application/x-xvg">
     <comment>GROMACS XVG data</comment>
     <glob pattern="*.xvg"/>

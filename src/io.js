@@ -4,7 +4,8 @@
  *
  * Import: delimited text (CSV, TSV, spaces, semicolons; header, units and comment rows; decimal commas; quoted
  * fields), GROMACS .xvg, cpptraj and other "#"-headed tables, Amber mdout energies, NAMD log energies, Excel .xlsx,
- * OpenDocument .ods, JSON. Export: CSV/TSV/TXT, Excel .xlsx, JSON, LaTeX and HTML tables. No DOM code. */
+ * OpenDocument .ods, JSON, Blue links from BlueMolecule and BlueMolDraft (.bplotlink: tables with their graphs).
+ * Export: CSV/TSV/TXT, Excel .xlsx, JSON, LaTeX and HTML tables. No DOM code. */
 (function (BP) {
   'use strict';
   const U = BP.util, D = BP.data;
@@ -700,6 +701,30 @@
     }
     throw new Error('The JSON file holds no table: expected an array of rows or an object of columns.');
   }
+  // ---------------------------------------------------------------- Blue link (BlueMolecule, BlueMolDraft)
+  /** A Blue link (src/blue-link.js): each table a sheet, its graph a graph; molecules are for the other apps. */
+  function parseBlueLink(text) {
+    const BL = (typeof window !== 'undefined' && window.BlueLink) || globalThis.BlueLink;
+    if (!BL) throw new Error('This copy of BlueMolPlot cannot read Blue links.');
+    const link = BL.parse(text), sheets = [], graphs = [], warnings = link.warnings.slice();
+    for (const it of link.items) {
+      if (it.type !== 'table') { warnings.push('the molecule “' + it.name + '” is for BlueMolecule or BlueMolDraft'); continue; }
+      const cols = it.columns.map(c => col(c.name, c.values.map(v => (v === null ? '' : v)), { units: c.units || '', role: c.role === 'label' ? 'label' : c.role, comments: '' }));
+      const sheetName = (it.name || 'Sheet' + (sheets.length + 1)).slice(0, 31);
+      sheets.push({ name: sheetName, columns: finish(cols, { firstX: false }) });
+      if (it.graph) {
+        const si = sheets.length - 1, g = it.graph;
+        graphs.push({ name: (g.title || it.name || '').slice(0, 60), title: g.title || '', legend: g.legend === false ? { show: false } : { show: g.series.length > 1 },
+          series: g.series.map(s => Object.assign({ sheet: si, y: s.y, name: s.name, type: s.type }, s.x !== undefined ? { x: s.x } : {}, s.yErr !== undefined ? { yErr: s.yErr } : {}, s.axis ? { axis: s.axis } : {}, s.color ? { color: s.color } : {})),
+          x: g.x || {}, y: g.y || {}, y2: g.y2 || undefined, keepTitles: true });
+      }
+    }
+    if (!sheets.length) throw new Error('This Blue link holds no table for BlueMolPlot' + (warnings.length ? ' (' + warnings.join('; ') + ')' : '') + '.');
+    const from = link.from && link.from.app ? ' from ' + link.from.app + (link.from.version ? ' ' + link.from.version : '') : '';
+    return { sheets, graphs, title: link.title, warnings, info: 'Sent' + from + (link.created ? ' on ' + link.created.slice(0, 16).replace('T', ' ') : '') };
+  }
+  register({ id: 'bluelink', name: 'Blue link (BlueMolecule, BlueMolDraft)', extensions: ['bplotlink'],
+    sniff: (head, name) => (/"format"\s*:\s*"blue-link"/.test(head.slice(0, 400)) ? 0.99 : /\.bplotlink$/i.test(name) ? 0.7 : 0), parse: input => parseBlueLink(input.text) });
   register({ id: 'json', name: 'JSON table', extensions: ['json'], sniff: (head, name) => (/^\s*[[{]/.test(head) ? (/\.json$/i.test(name) ? 0.9 : 0.4) : 0), parse: input => parseJson(input.text) });
 
   // ---------------------------------------------------------------- detection and import

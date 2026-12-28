@@ -25,8 +25,8 @@ you don't need to download them.
 ### The AppImage (any distribution, Arch included)
 
 ```bash
-chmod +x BlueMolPlot_0.2.2_amd64.AppImage
-./BlueMolPlot_0.2.2_amd64.AppImage data.csv
+chmod +x BlueMolPlot_0.3.0_amd64.AppImage
+./BlueMolPlot_0.3.0_amd64.AppImage data.csv
 ```
 
 It brings its own libraries and needs nothing installed. Gear Lever or AppImageLauncher add it to the applications
@@ -39,7 +39,7 @@ If it does not start and mentions FUSE, install `fuse2` (`sudo pacman -S fuse2` 
 ### The .deb package (Ubuntu, Kubuntu, Debian…)
 
 ```bash
-sudo apt install ./BlueMolPlot_0.2.2_amd64.deb
+sudo apt install ./BlueMolPlot_0.3.0_amd64.deb
 ```
 
 This installs the `blueplot` command, a menu entry, the `.bplot` file type, and **Open with → BlueMolPlot** for CSV,

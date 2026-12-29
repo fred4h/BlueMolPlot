@@ -23,6 +23,16 @@ on:
       systems:
         description: 'Systems (comma-separated: linux, windows, macos)'
         default: 'linux,windows,macos'
+      mac:
+        description: 'Mac to build on (when GitHub is short of Apple-silicon Macs, an Intel one builds the same universal app)'
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15-intel
+          - macos-26-intel
+          - macos-15
+          - macos-26
 
 permissions:
   contents: write
@@ -43,6 +53,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           SYSTEMS: ${{ inputs.systems || vars.RELEASE_SYSTEMS || 'linux,windows,macos' }}
+          MAC: ${{ inputs.mac || vars.RELEASE_MAC || 'macos-latest' }}
         run: |
           conf=$(python3 -c "import json; print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")
           app=$(sed -n "s/^  const VERSION = '\(.*\)';/\1/p" src/app.js)
@@ -57,7 +68,9 @@ jobs:
             case "$s" in
               linux) e='{"name":"linux","os":"ubuntu-22.04","args":""}';;
               windows) e='{"name":"windows","os":"windows-latest","args":""}';;
-              macos) e='{"name":"macos","os":"macos-latest","args":"--target universal-apple-darwin"}';;
+              macos)
+                [[ "$MAC" =~ ^macos-[a-z0-9.-]+$ ]] || { echo "::error::'$MAC' is not a GitHub Mac (macos-latest, macos-15-intel…)."; exit 1; }
+                e='{"name":"macos","os":"'"$MAC"'","args":"--target universal-apple-darwin"}';;
               *) echo "::warning::Unknown system '$s' skipped (the systems are linux, windows and macos)."; continue;;
             esac
             case ",$names," in *",$s,"*) continue;; esac

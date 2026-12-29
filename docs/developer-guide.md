@@ -142,6 +142,11 @@ differs.
    `gh workflow run release.yml --repo fred4h/BlueMolPlot -f tag=vX.Y.Z` (add `-f systems=windows` to build one system
    again). It uses the workflow of `main` with the code of the tag, `desktop/updater-key.pub` included, and attaches
    to the existing release; a fix in the app itself needs a new tag.
+5. If the macOS build waits and is cancelled ("not acquired by Runner of type hosted", "capacity constraints … macOS
+   arm64"), GitHub is short of Apple-silicon Macs: build macOS again on an Intel Mac, which makes the same universal
+   app — Actions › Release builds › Run workflow with the tag, systems `macos` and Mac `macos-15-intel` (or
+   `gh workflow run release.yml --repo fred4h/BlueMolPlot -f tag=vX.Y.Z -f systems=macos -f mac=macos-15-intel`). The
+   repository variable `RELEASE_MAC` sets the Mac for every release.
 
 The repository must be **public**: installed copies read `latest.json` from
 `https://github.com/fred4h/BlueMolPlot/releases/latest/download/latest.json` without signing in.
